@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://soichirow.github.io/edh-hareruya/sitemap.xml
+Sitemap: https://commander-hareruya.so1ro.com/sitemap.xml

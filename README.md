@@ -2,7 +2,8 @@
 
 晴れる屋MTGの YouTube チャンネルで紹介された「コマンダーオタクカード」を検索・閲覧する非公式ファンサイトです。
 
-- 公開サイト: <https://soichirow.github.io/edh-hareruya/>
+- 公開サイト（メイン / Cloudflare）: <https://commander-hareruya.so1ro.com/>
+- 公開サイト（旧URL / GitHub Pages・互換維持）: <https://soichirow.github.io/edh-hareruya/>
 - 運用・データ契約・監査結果: [docs/site-governance.md](docs/site-governance.md)
 
 ## 機能
