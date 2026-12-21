@@ -10,7 +10,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "gas:push": "cd gas && npx @google/clasp push",
-    "gas:pull": "cd gas && npx @google/clasp pull"
+    "gas:pull": "cd gas && npx @google/clasp pull",
+    "automation:check": "node scripts/otaku-automation/cli.mjs check",
+    "automation:prepare": "node scripts/otaku-automation/cli.mjs prepare",
+    "automation:enrich": "node scripts/otaku-automation/cli.mjs enrich",
+    "automation:push-draft": "node scripts/otaku-automation/cli.mjs push-draft",
+    "automation:publish-draft": "node scripts/otaku-automation/cli.mjs publish-draft",
+    "automation:repair-cards": "node scripts/otaku-automation/cli.mjs repair-cards"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

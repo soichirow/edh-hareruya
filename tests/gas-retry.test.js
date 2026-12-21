@@ -175,16 +175,100 @@ describe('createFetchMtgCardDataJa', () => {
     }
   });
 
-  it('レジューム: R列が既に埋まっている行はスキップしfetchしない', () => {
-    const { UrlFetchApp, deps } = setup([
-      makeDbRow('Sol Ring', '太陽の指輪', 'Sol Ring'),
-    ]);
+  it.each(['Sol Ring', '太陽の指輪'])('日英いずれかが一致し、画像とCMC 0が揃えばスキップする (%s)', name => {
+    const row = makeDbRow(name, '太陽の指輪', 'Sol Ring');
+    row[26] = 'https://x/en.jpg';
+    row[28] = 0;
+    const { UrlFetchApp, deps } = setup([row]);
 
     const run = gasAdapter.createFetchMtgCardDataJa(deps);
     const summary = run();
 
     expect(summary.skipped).toBe(1);
     expect(UrlFetchApp._urls.length).toBe(0);
+  });
+
+  it.each([26, 28])('名前が一致しても画像またはCMCの欠損を再取得する (%i)', col => {
+    const row = makeDbRow('太陽の指輪', '太陽の指輪', 'Sol Ring');
+    row[26] = 'https://x/en.jpg';
+    row[28] = 1;
+    row[col] = '';
+    const { UrlFetchApp, deps } = setup([row]);
+    UrlFetchApp._addResponse(200, jaSearchResponse());
+    UrlFetchApp._addResponse(200, enExactResponse());
+    expect(gasAdapter.createFetchMtgCardDataJa(deps)().succeeded).toBe(1);
+    expect(row[26]).toBe('https://x/en.jpg');
+    expect(row[28]).toBe(1);
+  });
+
+  it('日本語と曖昧検索の404後にS列で完全一致検索し、R列にはL列を残す', () => {
+    const row = makeDbRow('太陽の指輪', '', 'Sol Ring');
+    const { UrlFetchApp, deps } = setup([row]);
+    UrlFetchApp._addResponse(404, {});
+    UrlFetchApp._addResponse(404, {});
+    UrlFetchApp._addResponse(200, { ...enExactResponse(), name: 'Sol Ring', mana_cost: '{1}', cmc: 1 });
+    expect(gasAdapter.createFetchMtgCardDataJa(deps)().succeeded).toBe(1);
+    expect(UrlFetchApp._urls).toHaveLength(3);
+    expect(UrlFetchApp._urls[1]).toContain('?fuzzy=');
+    expect(UrlFetchApp._urls[2]).toContain('?exact=Sol%20Ring');
+    expect(row.slice(17, 20)).toEqual(['太陽の指輪', 'Sol Ring', '{1}']);
+    expect(row[26]).toBe('https://x/en.jpg');
+    expect(row[28]).toBe(1);
+  });
+
+  it('L列の差し替え後、404でも前のカードのS列へフォールバックしない', () => {
+    const row = makeDbRow('新しいカード', 'ケルプの壁', 'Wall of Kelp');
+    const before = [...row];
+    const { UrlFetchApp, deps } = setup([row]);
+    UrlFetchApp._addResponse(404, {});
+    UrlFetchApp._addResponse(404, {});
+    UrlFetchApp._addResponse(200, { ...enExactResponse(), name: 'Wall of Kelp' });
+    expect(gasAdapter.createFetchMtgCardDataJa(deps)()).toMatchObject({ failed: 1, succeeded: 0 });
+    expect(UrlFetchApp._urls).toHaveLength(2);
+    expect(row).toEqual(before);
+  });
+
+  it.each([11, 17, 18])('ロック待ちの間に参照列が変更されたら書き込まない (列番号 %i)', col => {
+    const row = makeDbRow('太陽の指輪', '太陽の指輪', 'Sol Ring');
+    const { deps, UrlFetchApp } = setup([row]);
+    UrlFetchApp._addResponse(404, {});
+    UrlFetchApp._addResponse(404, {});
+    UrlFetchApp._addResponse(200, { ...enExactResponse(), name: 'Sol Ring' });
+    const events = [];
+    deps.LockService = { getScriptLock: () => ({
+      waitLock() { events.push(UrlFetchApp._urls.length); row[col] = '変更'; },
+      releaseLock() { events.push('release'); },
+    }) };
+    expect(gasAdapter.createFetchMtgCardDataJa(deps)()).toMatchObject({ aborted: 'source-rows-changed', succeeded: 0 });
+    expect(events).toEqual([3, 'release']);
+    expect(row[col]).toBe('変更');
+    expect(row[26]).toBe('');
+  });
+
+  it('各行の書き込みを確定してロックを解放してから次の通信を行う', () => {
+    const rows = [makeDbRow('Sol Ring'), makeDbRow('Sol Ring')];
+    const { deps, UrlFetchApp, SpreadsheetApp } = setup(rows);
+    for (let i = 0; i < 2; i++) {
+      UrlFetchApp._addResponse(200, jaSearchResponse());
+      UrlFetchApp._addResponse(200, enExactResponse());
+    }
+    const events = [];
+    deps.LockService = { getScriptLock: () => ({
+      waitLock() { events.push(UrlFetchApp._urls.length); },
+      releaseLock() { events.push('release'); },
+    }) };
+    SpreadsheetApp.flush = () => events.push(rows.filter(row => row[26]).length);
+    expect(gasAdapter.createFetchMtgCardDataJa(deps)().succeeded).toBe(2);
+    expect(events).toEqual([2, 1, 'release', 4, 2, 'release']);
+  });
+
+  it('通信障害では古い英語名を採用しない', () => {
+    const row = makeDbRow('太陽の指輪', '', 'Old');
+    const { UrlFetchApp, deps } = setup([row]);
+    for (let i = 0; i < 6; i++) UrlFetchApp._addResponse(503, {});
+    expect(gasAdapter.createFetchMtgCardDataJa(deps)().failed).toBe(1);
+    expect(UrlFetchApp._urls).toHaveLength(6);
+    expect(row[17]).toBe('');
   });
 
   it('紹介カードと取得済みカード名が違う行は再取得して修復する', () => {

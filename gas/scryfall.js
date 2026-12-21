@@ -6,12 +6,12 @@
 /**
  * スプレッドシートのカード名からScryfall APIでデータ取得・書き込み
  * L列（12列目）のカード名を読み、R列以降（18列目〜）にデータを書き込む
- * 既にR列にデータがあるカードはスキップ（中断後の再実行でレジューム可能）
+ * 日英いずれかの名前が一致し、画像URL・CMCが揃ったカードはスキップ（中断後の再実行でレジューム可能）
  *
  * 中断ガード:
  * - 連続3カード失敗で中断（consecutive-failures）
  * - 開始から5分超過で中断（time-budget）
- * 中断しても、R列が埋まった行はスキップされるため再実行すれば続きから処理される
+ * 中断しても、取得済みの行はスキップされるため再実行すれば続きから処理される
  *
  * @return {{processed: number, succeeded: number, skipped: number, failed: number, aborted: (string|null)}} 実行サマリ
  */
@@ -27,7 +27,7 @@ function fetchMtgCardDataJa() {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return summary;
 
-  const sourceRows = sheet.getRange(2, 12, lastRow - 1, 8).getValues();
+  const sourceRows = sheet.getRange(2, 12, lastRow - 1, 18).getValues();
 
   const fetchOptions = {
     muteHttpExceptions: true,
@@ -59,17 +59,29 @@ function fetchMtgCardDataJa() {
     const already = sourceRows[i].slice(6, 8).some(function(name) {
       return name && name.toString().trim().toLowerCase() === normalizedName;
     });
-    if (already) {
+    const image = String(sourceRows[i][15] ?? '').trim();
+    const cmcValue = String(sourceRows[i][17] ?? '').trim();
+    if (already && image && cmcValue) {
       summary.skipped++;
       continue;
     }
 
     summary.processed++;
     try {
-      const card = findCardPreferJa(cardNameRaw, fetchOptions);
-      const imageCard = findImageCardPreferEn(card, fetchOptions);
-
-      const nameJa = card.printed_name || '';
+      const currentJa = String(sourceRows[i][6] || '').trim();
+      const englishHint = !currentJa || currentJa.toLowerCase() === normalizedName
+        ? String(sourceRows[i][7] || '').trim() : '';
+      let card;
+      let usedHint = false;
+      try {
+        card = findCardPreferJa(cardNameRaw, fetchOptions);
+      } catch (error) {
+        if (!englishHint || error.status !== 404) throw error;
+        card = findCardPreferEnOrExact_(englishHint, fetchOptions);
+        usedHint = true;
+      }
+      const imageCard = usedHint ? card : findImageCardPreferEn(card, fetchOptions);
+      const nameJa = usedHint ? cardNameRaw : card.printed_name || '';
       const nameEn = card.name || '';
 
       const manaCost = getJoined(card, 'mana_cost', 'mana_cost');
@@ -86,17 +98,22 @@ function fetchMtgCardDataJa() {
       const cmc = (card.cmc !== null && card.cmc !== undefined) ? card.cmc : '';
 
       // API待機中に行が追加・移動された場合、別カードの行へ書き込まない。
-      const currentCardName = (sheet.getRange(row, 12).getValue() || '').toString().trim();
-      if (currentCardName !== cardNameRaw) {
+      const written = withDraftLock_(() => {
+        const current = sheet.getRange(row, 12, 1, 8).getValues()[0];
+        if (String(current[0] || '').trim() !== cardNameRaw) return false;
+        if (usedHint && (String(current[6] || '').trim() !== currentJa ||
+            String(current[7] || '').trim() !== englishHint)) return false;
+        sheet.getRange(row, 18, 1, 12).setValues([[
+          nameJa, nameEn, manaCost, typeLine, oracleText,
+          power, toughness, colors, colorIdentity, imageUri, scryfallUri, cmc
+        ]]);
+        return true;
+      });
+      if (!written) {
         summary.aborted = 'source-rows-changed';
         console.error('紹介カードの行が処理中に変更されたため中断します。再実行してください。');
         break;
       }
-
-      sheet.getRange(row, 18, 1, 12).setValues([[
-        nameJa, nameEn, manaCost, typeLine, oracleText,
-        power, toughness, colors, colorIdentity, imageUri, scryfallUri, cmc
-      ]]);
 
       summary.succeeded++;
       consecutiveFailures = 0;
@@ -137,7 +154,13 @@ function findCardPreferJa(cardName, fetchOptions) {
   const escaped = cardName.replace(/"/g, '\\"');
   const qJa = '!"' + escaped + '" lang:ja';
   const urlJa = 'https://api.scryfall.com/cards/search?q=' + encodeURIComponent(qJa) + '&unique=prints&order=released&dir=desc';
-  const ja = fetchJsonWithRetry_(urlJa, fetchOptions);
+  let ja;
+  try {
+    ja = fetchJsonWithRetry_(urlJa, fetchOptions);
+  } catch (error) {
+    // 検索結果なしの場合だけ次の検索へ進み、通信障害・レート制限は伝播する。
+    if (error.status !== 404) throw error;
+  }
 
   if (ja && ja.object === 'list' && Array.isArray(ja.data) && ja.data.length > 0) {
     return ja.data[0];
@@ -149,7 +172,14 @@ function findCardPreferJa(cardName, fetchOptions) {
   if (fuzzy && fuzzy.object === 'card') return fuzzy;
 
   const detail = (ja && ja.details) ? ja.details : (fuzzy && fuzzy.details) ? fuzzy.details : 'not found';
-  throw new Error(detail);
+  throw Object.assign(new Error(detail), { status: 404 });
+}
+
+function findCardPreferEnOrExact_(nameEn, fetchOptions) {
+  const url = 'https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(nameEn);
+  const card = fetchJsonWithRetry_(url, fetchOptions);
+  if (!card || card.object !== 'card') throw new Error('英語名に一致するカードがありません');
+  return card;
 }
 
 /**
@@ -198,7 +228,7 @@ function fetchJsonWithRetry_(url, fetchOptions, maxRetries) {
     let payload;
     try { payload = JSON.parse(text); } catch (_e) { payload = { details: text }; }
     const msg = payload && payload.details ? payload.details : 'HTTP ' + code;
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { status: code });
   }
 
   throw new Error('retry exceeded');
@@ -235,10 +265,9 @@ function getImageNormal(card) {
 function findImageCardPreferEn(card, fetchOptions) {
   const name = (card && card.name ? card.name : '').toString().trim();
   if (name) {
-    const url = 'https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(name);
     try {
-      const en = fetchJsonWithRetry_(url, fetchOptions);
-      if (en && en.object === 'card' && en.lang !== 'ja' && getImageNormal(en)) return en;
+      const en = findCardPreferEnOrExact_(name, fetchOptions);
+      if (en.lang !== 'ja' && getImageNormal(en)) return en;
     } catch (e) {
       console.error('English image lookup fallback: ' + name + ' - ' + (e && e.message ? e.message : e));
     }

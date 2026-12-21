@@ -59,28 +59,6 @@ function convertISO8601ToTime(duration) {
  * 「動画自動取得」シートに、まだ存在しない動画だけを追加する
  */
 function newUpdate() {
-  const SHEET_NAME = '動画自動取得';
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_NAME);
-  const isNew = !sheet;
-
-  if (isNew) {
-    sheet = ss.insertSheet(SHEET_NAME);
-    sheet.appendRow(VIDEO_HEADER);
-  }
-
-  // 既存の動画IDを収集（2列目 = 動画ID）
-  const existingIds = {};
-  if (!isNew) {
-    const lastRow = sheet.getLastRow();
-    if (lastRow >= 2) {
-      const ids = sheet.getRange(2, 2, lastRow - 1, 1).getValues();
-      for (let i = 0; i < ids.length; i++) {
-        if (ids[i][0]) existingIds[String(ids[i][0])] = true;
-      }
-    }
-  }
-
   // YouTubeから最新50件取得
   const channelResponse = YouTube.Channels.list('contentDetails', { id: HARERUYA_CHANNEL_ID });
   const uploadsPlaylistId = channelResponse.items[0].contentDetails.relatedPlaylists.uploads;
@@ -99,53 +77,131 @@ function newUpdate() {
   const videoIds = playlistResponse.items.map(function(item) { return item.contentDetails.videoId; }).join(',');
   const videoDetails = YouTube.Videos.list('contentDetails,snippet,liveStreamingDetails', { id: videoIds });
 
-  const newRows = [];
-  videoDetails.items.forEach(function(item) {
-    if (!isOtakuCardVideo_(item)) return;
-    if (existingIds[String(item.id)]) return;
-    newRows.push(extractVideoRow_(item));
-  });
+  const candidates = videoDetails.items.filter(isOtakuCardVideo_).map(extractVideoRow_);
+  return withDraftLock_(() => insertNewVideos_(candidates));
+}
 
-  if (newRows.length > 0) {
-    // 動画自動取得シートにヘッダー直下挿入
-    sheet.insertRowsAfter(1, newRows.length);
-    sheet.getRange(2, 1, newRows.length, VIDEO_HEADER.length).setValues(newRows);
+function videoIdsInSheet_(sheet) {
+  const count = sheet.getLastRow() - 1;
+  if (count < 1) return new Set();
+  return new Set(sheet.getRange(2, 2, count, 1).getValues().map(([id]) => String(id).trim()));
+}
 
-    // データベースシートにも4行×新動画数を挿入
-    const dbSheet = ss.getSheetByName('データベース');
-    if (dbSheet) {
-      const ROWS_PER_VIDEO = 4;
-      const totalDbRows = newRows.length * ROWS_PER_VIDEO;
-      const dbColCount = dbSheet.getLastColumn() || 29;
-      dbSheet.insertRowsAfter(1, totalDbRows);
-
-      const dbData = [];
-      for (let v = 0; v < newRows.length; v++) {
-        const videoRow = newRows[v];
-        const title = videoRow[0];
-        const episode = extractEpisodeNumber_(title);
-
-        for (let r = 1; r <= ROWS_PER_VIDEO; r++) {
-          const row = [];
-          for (let c = 0; c < dbColCount; c++) row.push('');
-          row[0] = videoRow[0]; // 動画タイトル
-          row[1] = videoRow[1]; // ID
-          row[2] = videoRow[2]; // 公開日(UTC)
-          row[3] = videoRow[3]; // 公開日(JST)
-          row[4] = videoRow[4]; // 動画URL
-          row[5] = videoRow[5]; // サムネイルURL
-          row[6] = videoRow[6]; // 再生時間
-          row[7] = episode;     // 話数
-          row[8] = r;           // 紹介順
-          dbData.push(row);
-        }
-      }
-      dbSheet.getRange(2, 1, totalDbRows, dbColCount).setValues(dbData);
-    }
+function insertNewVideos_(candidates) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName('動画自動取得');
+  if (!sheet) {
+    sheet = ss.insertSheet('動画自動取得');
+    sheet.appendRow(VIDEO_HEADER);
   }
 
-  Logger.log('最新動画取得: 新規 ' + newRows.length + '件を追加（データベースに ' + (newRows.length * 4) + '行）');
+  // API待機中に下書き反映や別の更新が完了している可能性がある。
+  const existingIds = videoIdsInSheet_(sheet);
+  const newRows = [];
+  for (const row of candidates) {
+    const id = String(row[1]);
+    if (existingIds.has(id)) continue;
+    existingIds.add(id);
+    newRows.push(row);
+  }
+
+  const db = ss.getSheetByName('データベース');
+  const slots = [];
+  if (db && newRows.length) {
+    const dbIds = videoIdsInSheet_(db);
+    const width = db.getLastColumn() || 29;
+    for (const row of newRows) {
+      if (dbIds.has(String(row[1]))) continue;
+      const episode = extractEpisodeNumber_(row[0]);
+      for (let order = 1; order <= 4; order++) {
+        slots.push([...row, episode, order, ...Array(width - 9).fill('')]);
+      }
+    }
+  }
+  insertRowsAt_(sheet, 2, newRows);
+  if (slots.length) insertRowsAt_(db, 2, slots);
+  Logger.log('最新動画取得: 新規 ' + newRows.length + '件を追加（データベースに ' + slots.length + '行）');
   return newRows.length;
+}
+
+/**
+ * 開始日以降の動画のうち、紹介カードがまだ1件も入力されていない動画を返す。
+ * データベースに該当行がない動画も、入力待ちとして扱う。
+ */
+function findUnenteredVideos_(ss, startDateJst) {
+  const videoSheet = ss.getSheetByName('動画自動取得');
+  const dbSheet = ss.getSheetByName('データベース');
+  if (!videoSheet || !dbSheet) throw new Error('動画自動取得またはデータベースシートがありません');
+
+  const dbRows = dbSheet.getDataRange().getValues();
+  if (dbRows[0][1] !== 'ID' || dbRows[0][11] !== '紹介カード') {
+    throw new Error('データベースシートの列構成が想定と異なります');
+  }
+  const enteredIds = {};
+  for (let i = 1; i < dbRows.length; i++) {
+    const id = String(dbRows[i][1] || '').trim();
+    if (id && String(dbRows[i][11] || '').trim()) enteredIds[id] = true;
+  }
+
+  const videoRows = videoSheet.getDataRange().getValues();
+  if (videoRows[0][1] !== '動画ID' || videoRows[0][2] !== '公開日(UTC)') {
+    throw new Error('動画自動取得シートの列構成が想定と異なります');
+  }
+  const pending = [];
+  const seen = {};
+  for (let i = 1; i < videoRows.length; i++) {
+    const id = String(videoRows[i][1] || '').trim();
+    if (!id || seen[id] || enteredIds[id]) continue;
+    const publishedAt = new Date(videoRows[i][2]);
+    if (isNaN(publishedAt.getTime())) continue;
+    const publishedDateJst = Utilities.formatDate(publishedAt, 'Asia/Tokyo', 'yyyy-MM-dd');
+    if (publishedDateJst < startDateJst) continue;
+    seen[id] = true;
+    pending.push({ title: String(videoRows[i][0] || ''), id: id });
+  }
+  return pending;
+}
+
+/** YouTubeを更新し、未入力動画があれば実行アカウント本人へ1日1通通知する。 */
+function checkYouTubeUpdatesDaily() {
+  newUpdate();
+  const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+  const properties = PropertiesService.getScriptProperties();
+  const startDateJst = properties.getProperty('videoNoticeStartDateJst') || today;
+  const pending = findUnenteredVideos_(SpreadsheetApp.getActiveSpreadsheet(), startDateJst);
+  if (pending.length === 0) return 0;
+
+  const recipient = Session.getEffectiveUser().getEmail();
+  if (!recipient) throw new Error('通知先メールアドレスを取得できません');
+  if (properties.getProperty('videoNoticeDate') === today) return pending.length;
+
+  const lines = pending.slice(0, 20).map(function(video) {
+    return video.title + '\nhttps://www.youtube.com/watch?v=' + encodeURIComponent(video.id);
+  });
+  if (pending.length > 20) lines.push('ほか ' + (pending.length - 20) + ' 件');
+  MailApp.sendEmail({
+    to: recipient,
+    subject: '【オタクカード】紹介カード未入力の動画 ' + pending.length + '件',
+    body: '次の動画は紹介カードがまだ入力されていません。\n\n' + lines.join('\n\n') + '\n\nデータベースの「紹介カード」列を確認してください。',
+  });
+  properties.setProperty('videoNoticeDate', today);
+  return pending.length;
+}
+
+/** 日次トリガーを重複させずに設定する。GAS上で一度だけ手動実行する。 */
+function setupDailyVideoCheck() {
+  if (!Session.getEffectiveUser().getEmail()) throw new Error('通知先メールアドレスを取得できません');
+  const handler = 'checkYouTubeUpdatesDaily';
+  const properties = PropertiesService.getScriptProperties();
+  if (!properties.getProperty('videoNoticeStartDateJst')) {
+    properties.setProperty('videoNoticeStartDateJst', Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd'));
+  }
+  const exists = ScriptApp.getProjectTriggers().some(function(trigger) {
+    return trigger.getHandlerFunction() === handler;
+  });
+  if (exists) return false;
+  ScriptApp.newTrigger(handler).timeBased().everyDays(1).atHour(9).inTimezone('Asia/Tokyo').create();
+  return true;
 }
 
 /**
@@ -154,6 +210,6 @@ function newUpdate() {
  * @return {number|string} 話数（見つからなければ空文字）
  */
 function extractEpisodeNumber_(title) {
-  const match = title.match(/オタクカード(\d+)/);
+  const match = title.normalize('NFKC').match(/オタクカード(?:紹介)?\s*(\d+)/);
   return match ? parseInt(match[1], 10) : '';
 }

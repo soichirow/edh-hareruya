@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import vm from 'node:vm';
+import { createMockLockService } from './gas-mocks.js';
 
 const GAS_ROOT = new URL('../gas/', import.meta.url);
 
 function load(file, globals = {}) {
   const context = vm.createContext({ console, ...globals });
-  vm.runInContext(readFileSync(new URL(file, GAS_ROOT), 'utf8'), context, { filename: file });
+  for (const filename of [file].flat()) {
+    vm.runInContext(readFileSync(new URL(filename, GAS_ROOT), 'utf8'), context, { filename });
+  }
   return context;
 }
 
@@ -26,8 +29,8 @@ export function extractVideoData(item, Utilities) {
   return load('youtube.js', { Utilities }).extractVideoRow_(item);
 }
 
-export function createUpdateLatestVideos({ SpreadsheetApp, YouTube, Utilities, Logger }) {
-  const context = load('youtube.js', { SpreadsheetApp, YouTube, Utilities, Logger });
+export function createUpdateLatestVideos(globals) {
+  const context = load(['draft.js', 'youtube.js'], { LockService: createMockLockService(), ...globals });
   return { updateLatestVideos: context.newUpdate };
 }
 
@@ -39,12 +42,16 @@ export function createFetchJsonWithRetry(UrlFetchApp, Utilities) {
   return load('scryfall.js', { UrlFetchApp, Utilities }).fetchJsonWithRetry_;
 }
 
-export function createFetchMtgCardDataJa({ SpreadsheetApp, UrlFetchApp, Utilities, now }) {
+export function createFetchMtgCardDataJa({ now, ...globals }) {
   const RuntimeDate = now ? class extends Date { static now() { return now(); } } : Date;
-  return load('scryfall.js', { SpreadsheetApp, UrlFetchApp, Utilities, Date: RuntimeDate }).fetchMtgCardDataJa;
+  return load(['draft.js', 'scryfall.js'], { LockService: createMockLockService(), ...globals, Date: RuntimeDate }).fetchMtgCardDataJa;
 }
 
 export function createDoGet({ SpreadsheetApp, ContentService }) {
   const context = load('app/doGet.js', { SpreadsheetApp, ContentService });
   return { doGet: context.doGet, fetchDatabaseJson: context.fetchDatabaseJson };
+}
+
+export function createGasRuntime(globals) {
+  return load(['app/doGet.js', 'draft.js', 'youtube.js', 'scryfall.js', 'app/OnOpen.js'], globals);
 }

@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
   createMockSheet,
+  createMockPropertiesService,
   createMockSpreadsheetApp,
   createMockUrlFetchApp,
   createMockUtilities,
   createMockContentService,
 } from './gas-mocks.js';
 import {
+  createGasRuntime,
+  extractEpisodeNumber,
   convertISO8601ToTime,
   getJoined,
   getImageNormal,
@@ -369,6 +372,35 @@ describe('updateLatestVideos', () => {
     };
   }
 
+  it('API取得後のロック待ちで登録された動画と同一応答内の重複を除く', () => {
+    const videos = createMockSheet(['タイトル', '動画ID']);
+    const db = createMockSheet(Array(29).fill(''));
+    const SpreadsheetApp = createMockSpreadsheetApp({ 動画自動取得: videos, データベース: db });
+    const items = ['a', 'b', 'b', 'c'].map(id => ({
+      id, snippet: { title: 'オタクカード１', publishedAt: '2026-01-01T00:00:00Z' },
+    }));
+    const YouTube = createMockYouTube(items);
+    const events = [];
+    YouTube.Videos.list = () => { events.push('api'); return { items }; };
+    const LockService = { getScriptLock: () => ({
+      waitLock() {
+        events.push('lock');
+        videos.appendRow(['既存', 'a']);
+        db.appendRow(['既存', 'a']);
+        db.appendRow(['既存', 'c']);
+      },
+      releaseLock() { events.push('release'); },
+    }) };
+    SpreadsheetApp.flush = () => events.push([videos.getLastRow(), db.getLastRow()]);
+    const { updateLatestVideos } = createUpdateLatestVideos({
+      SpreadsheetApp, YouTube, LockService, Utilities: createMockUtilities(), Logger: { log() {} },
+    });
+    expect(updateLatestVideos()).toBe(2);
+    expect(events).toEqual(['api', 'lock', [4, 7], 'release']);
+    expect(videos._data.slice(1).map(row => row[1])).toEqual(['b', 'c', 'a']);
+    expect(db._data.slice(1).map(row => row[1])).toEqual(['b', 'b', 'b', 'b', 'a', 'c']);
+  });
+
   it('既存シートに新しい動画だけ追加する', () => {
     const existingSheet = createMockSheet(
       ['タイトル', '動画ID', '公開日(UTC)', '公開日(JST)', 'URL', 'サムネイルURL', '再生時間'],
@@ -477,5 +509,87 @@ describe('updateLatestVideos', () => {
 
     updateLatestVideos();
     expect(dbSheet._data[1][7]).toBe(185); // 話数
+  });
+});
+
+describe('動画の日次チェック', () => {
+  it.each([
+    ['【EDHオタクカード219】', 219],
+    ['【EDHオタクカード紹介220】', 220],
+    ['【EDHオタクカード紹介 221】', 221],
+    ['【EDHオタクカード紹介　２２２】', 222],
+    ['オタクカード番外編', ''],
+  ])('話数を抽出する %s', (title, expected) => {
+    expect(extractEpisodeNumber(title)).toBe(expected);
+  });
+
+  it('4つのメニューが実在する関数を順番に呼び出す', () => {
+    const SpreadsheetApp = createMockSpreadsheetApp();
+    const gas = createGasRuntime({ SpreadsheetApp });
+    gas.onOpen();
+    const items = SpreadsheetApp.getUi().menu.items;
+    expect(items).toEqual([
+      ['最新動画取得', 'newUpdate'],
+      ['動画の毎日チェックを設定', 'setupDailyVideoCheck'],
+      ['下書きを本番へ反映', 'publishDraftsFromMenu'],
+      ['カードデータ取得', 'fetchMtgCardDataJa'],
+    ]);
+    for (const [, name] of items) expect(typeof gas[name]).toBe('function');
+  });
+
+  it('開始日のJST境界、重複、入力済みを判定し、同日に2回実行しても通知は1回', () => {
+    const videos = createMockSheet(['タイトル', '動画ID', '公開日(UTC)'], [
+      ['対象外', 'old', '2026-01-01T14:59:59Z'],
+      ['未入力', 'empty', '2026-01-01T15:00:00Z'],
+      ['重複', 'empty', '2026-01-01T15:00:00Z'],
+      ['入力済み', 'done', '2026-01-02T00:00:00Z'],
+      ['未登録', 'new', '2026-01-02T01:00:00Z'],
+    ]);
+    const db = createMockSheet(['タイトル', 'ID', ...Array(9), '紹介カード'], [
+      ['', 'empty', ...Array(9), ' '], ['', 'done', ...Array(9), 'カード'],
+    ]);
+    const sent = [];
+    const gas = createGasRuntime({
+      SpreadsheetApp: createMockSpreadsheetApp({ 動画自動取得: videos, データベース: db }),
+      PropertiesService: createMockPropertiesService({ videoNoticeStartDateJst: '2026-01-02' }),
+      Session: { getEffectiveUser: () => ({ getEmail: () => 'test@example.invalid' }) },
+      Utilities: createMockUtilities(),
+      MailApp: { sendEmail: msg => sent.push(msg) },
+    });
+    let updates = 0;
+    gas.newUpdate = () => updates++;
+    expect(gas.checkYouTubeUpdatesDaily()).toBe(2);
+    expect(gas.checkYouTubeUpdatesDaily()).toBe(2);
+    expect(updates).toBe(2);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).toContain('未入力');
+    expect(sent[0].body).toContain('未登録');
+    expect(sent[0].body).not.toMatch(/重複|対象外|入力済み/);
+  });
+
+  it('日本時間9時台の日次トリガーと開始日を一度だけ設定する', () => {
+    const triggers = [];
+    const properties = {};
+    const gas = createGasRuntime({
+      Utilities: createMockUtilities(),
+      PropertiesService: createMockPropertiesService(properties),
+      Session: { getEffectiveUser: () => ({ getEmail: () => 'test@example.invalid' }) },
+      ScriptApp: {
+        getProjectTriggers: () => triggers,
+        newTrigger: name => ({
+          timeBased() { return this; },
+          everyDays(n) { expect(n).toBe(1); return this; },
+          atHour(h) { expect(h).toBe(9); return this; },
+          inTimezone(tz) { expect(tz).toBe('Asia/Tokyo'); return this; },
+          create() { triggers.push({ getHandlerFunction: () => name }); },
+        }),
+      },
+    });
+    expect(gas.setupDailyVideoCheck()).toBe(true);
+    expect(properties.videoNoticeStartDateJst).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    properties.videoNoticeStartDateJst = '2025-01-01';
+    expect(gas.setupDailyVideoCheck()).toBe(false);
+    expect(properties.videoNoticeStartDateJst).toBe('2025-01-01');
+    expect(triggers.map(t => t.getHandlerFunction())).toEqual(['checkYouTubeUpdatesDaily']);
   });
 });

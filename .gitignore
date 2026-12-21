@@ -2,3 +2,5 @@ node_modules/
 gas/.clasp.json
 .claude/
 .wrangler/
+
+.tmp-otaku-sync/
