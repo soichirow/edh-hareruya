@@ -1,4 +1,8 @@
 node_modules/
+coverage/
+*.log
+.DS_Store
+CLAUDE.local.md
 .clasp.json
 .clasprc.json
 .env
@@ -17,6 +21,8 @@ cookies*.txt
 *.info.json
 info.json
 .otaku-backups/
+*.snapshot.json
+/backups/
 .otaku-previous-frames/
 .otaku-work.lock
 .otaku-*-incomplete

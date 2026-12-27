@@ -42,5 +42,5 @@ npm run lint
 ## クレジット
 
 - カードデータ・画像: [Scryfall API](https://scryfall.com/)
-- 動画: [晴れる屋MTG YouTube チャンネル](https://www.youtube.com/@haaboreMTG)
+- 動画: [晴れる屋 MTG YouTube チャンネル](https://www.youtube.com/@hareruya_mtg)
 - このサイトは[ファンコンテンツ・ポリシー](https://company.wizards.com/ja/legal/fancontentpolicy)に沿った非公式のファンコンテンツです。ウィザーズ社の認可・許諾を受けたものではありません。題材の一部にウィザーズ・オブ・ザ・コースト社の財産を含みます。© Wizards of the Coast LLC.

@@ -40,7 +40,7 @@ class Element {
   replaceChildren(...items) { this.children = items; }
   querySelector(selector) {
     for (const child of this.children) {
-      if ('.' + child.className === selector) return child;
+      if (child.tag === selector || '.' + child.className === selector) return child;
       const match = child.querySelector?.(selector);
       if (match) return match;
     }

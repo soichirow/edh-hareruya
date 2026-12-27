@@ -152,6 +152,137 @@ describe('キャッシュと取得状態', () => {
 });
 
 describe('配信モジュールの操作', () => {
+  it('先頭の1枚だけ優先し、7枚目以降は領域を確保して遅延読み込みする', async () => {
+    const p = await loadPage({ data: Array.from({ length: 61 }, (_, i) => ({ ...row, 紹介順: i + 1 })) });
+    click(p.get('loadMoreBtn'));
+    const cards = images(p);
+    expect(cards).toHaveLength(61);
+    expect(cards.filter(img => img.fetchPriority === 'high')).toEqual([cards[0]]);
+    for (const [i, img] of cards.entries()) {
+      expect(img).toMatchObject({
+        width: 488, height: 680, decoding: 'async', loading: i < 6 ? 'eager' : 'lazy', alt: '森',
+      });
+    }
+  });
+
+  it('画像取得失敗時は同じ場所に説明を表示し、カード名のリンクを残す', async () => {
+    const p = await loadPage({ data: [row] });
+    const img = images(p)[0];
+    img.replaceWith = vi.fn();
+    img.onerror();
+    expect(img.replaceWith).toHaveBeenCalledWith(expect.objectContaining({
+      className: 'image-unavailable', textContent: '画像を読み込めません',
+    }));
+    expect(p.elements.some(el => el.href === row.Scryfall && el.textContent === '森')).toBe(true);
+  });
+
+  it('話数のない特別企画では検証済みの動画URLだけを一覧と詳細に表示する', async () => {
+    const p = await loadPage({ data: [{ ...row, 話数: '' }, { ...second, 話数: '', 動画URL: 'https://example.invalid/a' }] });
+    click(images(p)[0]);
+    const links = p.elements.filter(el => el.tag === 'a' && el.textContent === '動画');
+    expect(links.map(link => link.href)).toEqual([row.動画URL, row.動画URL]);
+    expect(links.every(link => link.rel === 'noopener noreferrer')).toBe(true);
+    expect(p.elements.some(el => el.textContent === '話')).toBe(false);
+  });
+
+  it('モーダルの読み上げ名は移動先と表示言語に追従し、代替表示ではダイアログを予告しない', async () => {
+    const p = await loadPage({ data: [row, second] });
+    const img = images(p)[0];
+    expect(img).toMatchObject({ 'aria-haspopup': 'dialog', 'aria-controls': 'cardModal', 'aria-label': '画像を拡大 森' });
+    click(img);
+    expect(p.get('modalTitle').textContent).toBe('森');
+    click(p.get('modalNext'));
+    expect(p.get('modalTitle').textContent).toBe('島');
+    click(p.get('langToggle'));
+    expect(p.get('modalTitle').textContent).toBe('Island');
+    expect(p.get('modalNext')['aria-label']).toBe('Next card');
+    const offline = await loadPage({ data: [row], withBootstrap: false });
+    expect(images(offline)[0]).not.toHaveProperty('aria-haspopup');
+  });
+
+  it('検索中のEscはモバイルのパネルだけを閉じ、変換中やデスクトップの標準操作を妨げない', async () => {
+    const p = await loadPage({ data: [row] });
+    const offcanvas = p.get('filterOffcanvas');
+    const query = p.get('q');
+    const escape = { key: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    query.events.keydown(escape);
+    expect(escape.preventDefault).not.toHaveBeenCalled();
+    offcanvas.events['show.bs.offcanvas']();
+    query.events.keydown({ ...escape, key: 'Tab' });
+    query.events.keydown({ ...escape, isComposing: true });
+    expect(escape.preventDefault).not.toHaveBeenCalled();
+    expect(escape.stopPropagation).toHaveBeenCalledOnce();
+    query.events.keydown(escape);
+    expect(escape.preventDefault).toHaveBeenCalledOnce();
+    expect(escape.stopPropagation).toHaveBeenCalledOnce();
+    offcanvas.events['hidden.bs.offcanvas']();
+    query.events.keydown(escape);
+    expect(escape.preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it('モバイルフィルターの開閉状態とラベルを同期し、検索解除後に入力へ戻す', async () => {
+    const p = await loadPage({ data: [row] });
+    const offcanvas = p.get('filterOffcanvas');
+    offcanvas.events['show.bs.offcanvas']();
+    expect(p.get('filterToggleBtn')['aria-expanded']).toBe('true');
+    expect(p.get('filterMobileSlot').children).toContain(p.get('filterPanel'));
+    p.get('q').value = '森';
+    click(p.get('qClear'));
+    expect(p.get('q').focused).toBe(true);
+    offcanvas.events['hidden.bs.offcanvas']();
+    expect(p.get('filterToggleBtn')['aria-expanded']).toBe('false');
+    expect(p.get('filterDesktopSlot').children).toContain(p.get('filterPanel'));
+    click(p.get('langToggle'));
+    expect(p.get('filterClose')['aria-label']).toBe('Close');
+    expect(p.get('sortKey')['aria-label']).toBe('Sort by');
+    expect(p.get('skipToCards').textContent).toBe('Skip to cards');
+  });
+
+  it('解析設定をEscで閉じても同意を変更せず、設定ボタンへ戻す', async () => {
+    const saved = { 'edh-analytics-consent': 'denied' };
+    const p = await loadPage({ data: [row], saved });
+    click(p.get('analyticsSettingsBtn'));
+    const choice = p.get('analyticsConsent');
+    expect(choice.hidden).toBe(false);
+    expect(p.get('analyticsDecline').focused).toBe(true);
+    choice.events.keydown({ key: 'Escape', isComposing: true });
+    expect(choice.hidden).toBe(false);
+    choice.events.keydown({ key: 'Escape' });
+    expect(choice.hidden).toBe(true);
+    expect(p.get('analyticsSettingsBtn').focused).toBe(true);
+    expect(saved['edh-analytics-consent']).toBe('denied');
+    expect(p.scripts).toHaveLength(0);
+  });
+
+  it('取得成功・利用可能なキャッシュ・データなしの失敗時すべてで読み込み中表示を解除する', async () => {
+    for (const options of [{ data: [row] }, { data: null, saved: stored(DAY) }, { data: [] }]) {
+      const p = await loadPage({ ...options, now });
+      expect(p.get('grid')['aria-busy']).toBe('false');
+    }
+  });
+
+  it('キーボードで最後のページを追加すると先頭の新着カードへフォーカスする', async () => {
+    const p = await loadPage({ data: Array.from({ length: 61 }, (_, i) => ({ ...row, 紹介順: i + 1 })) });
+    p.get('loadMoreBtn').events.click({ detail: 0 });
+    expect(p.get('loadMoreWrap').classList.contains('d-none')).toBe(true);
+    expect(images(p)[60].focused).toBe(true);
+  });
+
+  it('長い検索条件にも全文の解除ラベルを残し、最後の条件をキー操作で外すと一覧に戻る', async () => {
+    const p = await loadPage({ data: [row] });
+    const query = '長い検索条件'.repeat(20);
+    p.get('q').value = query;
+    p.get('q').events.input({ target: p.get('q') });
+    timed(p, 120);
+    const [label, clear] = p.get('filterSummary').children[0].children;
+    expect(label.title).toContain(query);
+    expect(clear['aria-label']).toContain(query);
+    clear.events.click({ detail: 0 });
+    expect(p.get('filterSummary').children).toHaveLength(0);
+    expect(p.get('grid').focused).toBe(true);
+    expect(shown(p)).toHaveLength(1);
+  });
+
   it('空白キーで画像を開き、キーリピートや入力欄・変換中の矢印を奪わない', async () => {
     const p = await loadPage({ data: [row, second] });
     const img = images(p)[0];
@@ -213,6 +344,37 @@ describe('配信モジュールの操作', () => {
       expect(images(p)).toHaveLength(count);
     }
     expect(p.get('loadMoreWrap').classList.contains('d-none')).toBe(true);
+  });
+
+  it('お気に入りをキー操作で外すと残った星へ、0件ならお気に入り条件の解除ボタンへ移る', async () => {
+    const p = await loadPage({ data: [row, second] });
+    for (const col of shown(p)) click(star(col));
+    click(p.get('favFilter'));
+    star(shown(p)[1]).events.click({ detail: 0 });
+    expect(star(shown(p)[0]).focused).toBe(true);
+    star(shown(p)[0]).events.click({ detail: 0 });
+    expect(shown(p)).toHaveLength(0);
+    const reset = p.get('filterSummary').querySelector('button');
+    expect(reset['aria-label']).toContain('お気に入りのみ');
+    expect(reset.focused).toBe(true);
+    reset.events.click({ detail: 0 });
+    expect(shown(p)).toHaveLength(2);
+    expect(p.get('grid').focused).toBe(true);
+  });
+
+  it('モーダルで最後のお気に入りを外した後は消えた画像にフォーカスを戻さない', async () => {
+    const p = await loadPage({ data: [row, second] });
+    for (const col of shown(p)) click(star(col));
+    click(p.get('favFilter'));
+    const opener = images(p).at(-2);
+    click(opener);
+    const modalStar = () => p.get('modalMeta').children[0].children[0];
+    modalStar().events.click({ detail: 0 });
+    expect(modalStar().focused).toBe(true);
+    opener.isConnected = false;
+    modalStar().events.click({ detail: 0 });
+    expect(p.get('cardModal').classList.contains('show')).toBe(false);
+    expect(p.get('filterSummary').querySelector('button').focused).toBe(true);
   });
 
   it('同名の星とモーダルを同期し、お気に入りのみで解除すると残ったカードへ移る', async () => {

@@ -4,30 +4,50 @@
   <meta charset="utf-8">
   <title>晴れる屋コマンダーオタクカード紹介カード一覧</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="EDHオタクの動画で紹介されたカードを、色・マナ総量・プレゼンター別に探せる非公式ファンサイトです。">
+  <meta name="description" content="晴れる屋 MTGの動画「EDHオタクカード紹介」に登場したカードを、日英のカード名や本文、テーマで検索。固有色・マナ総量・プレゼンターで絞り込める非公式ファンサイトです。">
   <link rel="canonical" href="https://commander-hareruya.so1ro.com/">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://cards.scryfall.io">
+  <link rel="dns-prefetch" href="https://script.googleusercontent.com">
+  <link rel="dns-prefetch" href="https://svgs.scryfall.io">
+  <link rel="modulepreload" href="./card-utils.js?v=cache-search-2">
   <meta property="og:title" content="晴れる屋コマンダーオタクカード紹介カード一覧">
-  <meta property="og:description" content="EDHオタクの動画で紹介されたカードを、色・マナ総量・プレゼンター・テキスト別に探せる非公式ファンサイトです。">
+  <meta property="og:description" content="晴れる屋 MTGの動画「EDHオタクカード紹介」に登場したカードを、日英のカード名や本文、テーマで検索。固有色・マナ総量・プレゼンターで絞り込める非公式ファンサイトです。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://commander-hareruya.so1ro.com/">
   <meta property="og:site_name" content="晴れる屋コマンダーオタクカード紹介カード一覧">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:image" content="https://commander-hareruya.so1ro.com/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:alt" content="EDHオタクカード画像一覧。カードの画像と、固有色・マナ総量・プレゼンターの絞り込み画面。">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="晴れる屋コマンダーオタクカード紹介カード一覧">
-  <meta name="twitter:description" content="EDHオタクの動画で紹介されたカードを、色・マナ総量・プレゼンター別に探せる非公式ファンサイトです。">
+  <meta name="twitter:description" content="晴れる屋 MTGの動画「EDHオタクカード紹介」に登場したカードを、日英のカード名や本文、テーマで検索。固有色・マナ総量・プレゼンターで絞り込める非公式ファンサイトです。">
   <meta name="twitter:image" content="https://commander-hareruya.so1ro.com/og-image.png">
+  <meta name="twitter:image:alt" content="EDHオタクカード画像一覧。カードの画像と、固有色・マナ総量・プレゼンターの絞り込み画面。">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
+    "@id": "https://commander-hareruya.so1ro.com/#app",
     "name": "晴れる屋コマンダーオタクカード紹介カード一覧",
     "url": "https://commander-hareruya.so1ro.com/",
-    "description": "EDHオタクの動画で紹介されたカードを、色・マナ総量・プレゼンター別に探せる非公式ファンサイトです。",
-    "applicationCategory": "GameApplication",
-    "operatingSystem": "Web",
+    "description": "晴れる屋 MTGの動画「EDHオタクカード紹介」に登場したカードを、日英のカード名や本文、テーマで検索。固有色・マナ総量・プレゼンターで絞り込める非公式ファンサイトです。",
+    "image": "https://commander-hareruya.so1ro.com/og-image.png",
+    "dateModified": "2026-12-28",
+    "isPartOf": {
+      "@type": "WebSite",
+      "@id": "https://commander-hareruya.so1ro.com/#website",
+      "name": "晴れる屋コマンダーオタクカード紹介カード一覧",
+      "alternateName": "EDHオタクカード画像一覧",
+      "url": "https://commander-hareruya.so1ro.com/",
+      "inLanguage": ["ja", "en"]
+    },
+    "applicationCategory": "ReferenceApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "JavaScript",
     "inLanguage": ["ja", "en"],
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "JPY" },
@@ -44,6 +64,8 @@
       --hr-dark: #2D2926;
       --hr-warm-gray: #F5F0EB;
       --hr-border: #E8D5C4;
+      --hr-ink: #27180b;
+      --hr-accent: #954000;
       --card-radius: 10px;
     }
     [data-bs-theme="dark"] {
@@ -51,18 +73,30 @@
       --hr-warm-gray: #2a2520;
       --hr-border: #4a3f35;
       --hr-dark: #1a1410;
+      --hr-accent: #ffb463;
     }
     body {
       background: var(--hr-orange-bg);
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
     }
+    html { scroll-padding-top: 10rem; }
+    :focus-visible, .btn:focus-visible, .btn-check:focus-visible + label {
+      outline: 3px solid #0759c7;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px #fff;
+    }
+    .skip-link { position: fixed; z-index: 1100; top: .5rem; left: .5rem; background: #fff; color: #12345a; padding: .5rem; }
     /* ヘッダー */
     .site-header {
       background: linear-gradient(135deg, var(--hr-orange), var(--hr-orange-light));
+      color: var(--hr-ink);
     }
-    .site-header a { color: rgba(255,255,255,0.85); }
-    .site-header a:hover { color: #fff; }
+    .site-header .btn:not(.btn-dark):not(:hover) { color: var(--hr-ink); }
+    .site-header .btn:not(.btn-dark):hover { background: var(--hr-ink); color: white; }
+    #filterToggleBtn, #filterOffcanvas .offcanvas-header { background: var(--hr-orange); color: var(--hr-ink); }
     /* カード */
+    #stat { min-height: 1.5em; }
+    #grid[aria-busy="true"] { min-height: 100vh; align-content: flex-start; }
     .card {
       border-radius: var(--card-radius);
       overflow: hidden;
@@ -71,14 +105,17 @@
     }
     [data-bs-theme="dark"] .card { background: var(--hr-warm-gray); border-color: var(--hr-border); }
     .card:hover { transform: translateY(-3px); box-shadow: 0 6px 20px rgba(0,0,0,0.12); }
-    .card-img-top { background: #f3f4f6; cursor: pointer; border-radius: var(--card-radius) var(--card-radius) 0 0; }
+    .card-img-top, .image-unavailable { aspect-ratio: 488 / 680; width: 100%; height: auto; object-fit: contain; background: #f3f4f6; }
+    .card-img-top { cursor: pointer; border-radius: var(--card-radius) var(--card-radius) 0 0; }
+    .image-unavailable { display: grid; place-items: center; text-align: center; padding: .5rem; }
+    .card-title { overflow-wrap: anywhere; }
     .card-title a { color: inherit; text-decoration: none; }
     .card-title a:hover { text-decoration: underline; text-underline-offset: 2px; }
-    .meta a { text-decoration: none; color: var(--hr-orange); }
-    .meta a:hover { text-decoration: underline; }
-    .store-link { display: inline-flex; color: inherit !important; opacity: 0.55; vertical-align: -2px; }
-    .store-link:hover { opacity: 1; }
-    .store-link svg { width: 13px; height: 13px; }
+    .meta a { text-underline-offset: 2px; color: var(--hr-accent); }
+    .meta a, #modalMeta a { min-width: 24px; min-height: 24px; }
+    .store-link { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: inherit !important; vertical-align: middle; }
+    .store-link:hover { color: var(--hr-accent) !important; }
+    .store-link svg { width: 16px; height: 16px; }
     /* マナシンボル */
     .mana-sym { display: inline-block; width: 16px; height: 16px; vertical-align: middle; }
     /* 色フィルターボタン MTGカラー */
@@ -89,13 +126,16 @@
     .btn-check:checked + .btn-color-B { background: #2B2B2B; border-color: #2B2B2B; color: #fff; }
     .btn-check:checked + .btn-color-R { background: #D32029; border-color: #D32029; color: #fff; }
     .btn-check:checked + .btn-color-G { background: #00733E; border-color: #00733E; color: #fff; }
-    .btn-check:checked + .btn-color-C { background: #9E9E9E; border-color: #9E9E9E; color: #fff; }
+    .btn-check:checked + .btn-color-C { background: #666; border-color: #666; color: #fff; }
     /* お気に入り */
-    .fav-btn { cursor: pointer; font-size: 1.1rem; background: none; border: none; padding: 0 2px; line-height: 1; }
+    .fav-btn { cursor: pointer; font-size: 1.1rem; background: none; border: none; padding: 0 2px; line-height: 1; flex-shrink: 0; min-width: 24px; min-height: 24px; }
+    #favFilter.btn-outline-warning { color: var(--hr-accent); border-color: currentColor; }
+    #favFilter.btn-outline-warning:hover { color: #27180b; }
+    #loadMoreBtn { --bs-btn-color: var(--hr-accent); --bs-btn-border-color: var(--hr-accent); }
     .fav-btn:hover { transform: scale(1.2); }
     /* フィルターサマリー */
-    .filter-badge { font-size: 0.75rem; }
-    .filter-badge .btn-close { font-size: 0.5rem; margin-left: 4px; }
+    .filter-badge { font-size: 0.75rem; max-width: 100%; }
+    .filter-badge .btn-close { flex-shrink: 0; font-size: 0.5rem; margin-left: 4px; min-width: 20px; min-height: 20px; }
     /* スケルトン */
     @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
     .skeleton { background: linear-gradient(90deg, #eee 25%, #ddd 50%, #eee 75%); background-size: 200%; animation: shimmer 1.5s infinite; border-radius: var(--card-radius); }
@@ -114,15 +154,19 @@
     .modal-nav-btn.prev { left: 8px; }
     .modal-nav-btn.next { right: 8px; }
     /* フッター */
-    .site-footer { background: var(--hr-dark); color: rgba(255,255,255,0.65); font-size: 11px; }
+    .site-footer { background: var(--hr-dark); color: #e3dbd4; font-size: .8rem; }
     .site-footer a { color: rgba(255,255,255,0.8); text-decoration: underline; text-underline-offset: 2px; }
     .site-footer a:hover { color: #fff; }
+    #analyticsPrivacy { color: var(--hr-accent); }
+    #analyticsDecline { --bs-btn-color: var(--bs-body-color); }
     .analytics-consent {
       position: fixed;
       right: 1rem;
       bottom: 1rem;
-      z-index: 1090;
-      max-width: 420px;
+      z-index: 1031;
+      max-width: min(420px, 100% - 2rem);
+      max-height: 50vh;
+      overflow: auto;
       background: var(--hr-warm-gray);
       border: 1px solid var(--hr-border);
       border-radius: var(--card-radius);
@@ -133,46 +177,53 @@
     .update-indicator.failed { background: #fff4ce; color: #663c00; padding: 0.15rem 0.4rem; border-radius: 4px; }
     .card-img-top:focus-visible { outline: 3px solid var(--bs-primary); outline-offset: -3px; }
     .modal-nav-btn:disabled { opacity: 0.3; cursor: default; }
-    [data-bs-theme="dark"] .card-img-top { background: var(--hr-warm-gray); }
+    [data-bs-theme="dark"] :is(.card-img-top, .image-unavailable) { background: var(--hr-warm-gray); }
     /* Offcanvas */
-    .offcanvas-bottom { max-height: 80vh; }
+    #filterOffcanvas { --bs-offcanvas-height: auto; max-height: 85vh; }
+    @media (prefers-reduced-motion: reduce) {
+      .skeleton, .fade-in { animation: none !important; opacity: 1; }
+      .card { transition: none; }
+      .card:hover, .fav-btn:hover { transform: none; }
+    }
   </style>
 </head>
 <body>
+  <a class="skip-link visually-hidden-focusable" href="#grid" id="skipToCards">カード一覧へ移動</a>
 
   <!-- ===== ヘッダー ===== -->
   <header class="site-header sticky-top shadow-sm">
     <div class="container py-2">
       <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
         <div>
-          <h1 class="h5 m-0 text-white d-flex align-items-center gap-2">
-            ☀️ <span id="siteTitle">晴れる屋コマンダーオタクカード紹介カード一覧</span>
+          <h1 class="h5 m-0 d-flex align-items-center gap-2">
+            <span aria-hidden="true">☀️</span> <span id="siteTitle">晴れる屋コマンダーオタクカード紹介カード一覧</span>
           </h1>
           <div class="d-flex align-items-center flex-wrap gap-2 mt-1" id="updateArea">
-            <span class="badge bg-dark bg-opacity-25" style="font-size:0.65rem;" id="unofficialBadge">非公式ファンサイト</span>
+            <span class="badge bg-dark" id="unofficialBadge">非公式ファンサイト</span>
             <span class="update-indicator" id="updateStatus" role="status" aria-live="polite"></span>
           </div>
         </div>
         <div class="d-flex align-items-center gap-2 align-self-end align-self-md-auto">
-          <a href="https://9cards.so1ro.com/" class="btn btn-sm btn-outline-light" style="font-size:0.7rem;" target="_blank" rel="noopener noreferrer" id="nineCardsLink">My 9 Cards</a>
-          <button id="langToggle" class="btn btn-sm text-white" style="font-size:0.85rem;">EN</button>
-          <button id="themeToggle" class="btn btn-sm text-white" aria-label="テーマ切替">🌙</button>
+          <a href="https://9cards.so1ro.com/" class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener noreferrer" id="nineCardsLink">My 9 Cards</a>
+          <button id="langToggle" class="btn btn-sm" aria-label="英語に切替">EN</button>
+          <button id="themeToggle" class="btn btn-sm" aria-label="テーマ切替">🌙</button>
         </div>
       </div>
     </div>
   </header>
 
   <main class="container py-3">
+    <noscript>カードの検索と画像の表示にはJavaScriptが必要です。ブラウザーの設定で有効にしてください。</noscript>
 
     <!-- モバイルフィルターボタン -->
-    <button class="btn w-100 mb-2 d-md-none" style="background: var(--hr-orange); color: #fff;"
+    <button class="btn w-100 mb-2 d-md-none" aria-controls="filterOffcanvas" aria-haspopup="dialog" aria-expanded="false"
             data-bs-toggle="offcanvas" data-bs-target="#filterOffcanvas" id="filterToggleBtn">
       <span id="filterToggleLabel">フィルター</span> <span id="filterCount" class="badge bg-light text-dark d-none">0</span>
     </button>
 
     <!-- フィルターパネル（デスクトップ用ラッパー） -->
     <div id="filterDesktopSlot" class="d-none d-md-block">
-      <div id="filterPanel">
+      <div id="filterPanel" role="search" aria-label="カードの検索と絞り込み">
         <!-- 検索 + フィルター -->
         <div class="row g-2 align-items-center mb-2">
           <div class="col-12 col-md-3">
@@ -182,7 +233,7 @@
             </div>
           </div>
           <div class="col-6 col-md-2">
-            <select id="presenter" class="form-select">
+            <select id="presenter" class="form-select" aria-label="プレゼンター">
               <option value="" id="presAll">プレゼンター（すべて）</option>
               <option>トロピ大塚</option>
               <option>いってつ</option>
@@ -199,7 +250,7 @@
             <input id="cmcFilter" type="number" min="0" step="any" inputmode="decimal" class="form-control" placeholder="マナ総量" aria-label="マナ総量">
           </div>
           <div class="col-6 col-md-2">
-            <select id="sortKey" class="form-select">
+            <select id="sortKey" class="form-select" aria-label="並び替えの基準">
               <option value="none" id="sortNone">ソートなし</option>
               <option value="color" id="sortColor">色（Identity）</option>
               <option value="episode" id="sortEp">話数</option>
@@ -207,7 +258,7 @@
             </select>
           </div>
           <div class="col-4 col-md-1">
-            <select id="sortDir" class="form-select">
+            <select id="sortDir" class="form-select" aria-label="並び順">
               <option value="asc" id="sortAsc">昇順</option>
               <option value="desc" id="sortDesc">降順</option>
             </select>
@@ -221,30 +272,30 @@
         </div>
 
         <!-- 色フィルター -->
-        <div class="row g-2 mb-2" id="colorBox" aria-label="色で絞り込み">
+        <div class="row g-2 mb-2" id="colorBox" role="group" aria-label="固有色で絞り込み">
           <div class="col-4 col-sm-2">
             <input type="checkbox" class="btn-check" id="cW" value="W" autocomplete="off">
-            <label class="btn btn-color btn-color-W w-100 d-flex align-items-center justify-content-center gap-1" for="cW"><img src="https://svgs.scryfall.io/card-symbols/W.svg" alt="W" width="18" height="18"> <span>白</span></label>
+            <label class="btn btn-color btn-color-W w-100 d-flex align-items-center justify-content-center gap-1" for="cW"><img src="https://svgs.scryfall.io/card-symbols/W.svg" alt="" width="18" height="18" decoding="async"> <span>白</span></label>
           </div>
           <div class="col-4 col-sm-2">
             <input type="checkbox" class="btn-check" id="cU" value="U" autocomplete="off">
-            <label class="btn btn-color btn-color-U w-100 d-flex align-items-center justify-content-center gap-1" for="cU"><img src="https://svgs.scryfall.io/card-symbols/U.svg" alt="U" width="18" height="18"> <span>青</span></label>
+            <label class="btn btn-color btn-color-U w-100 d-flex align-items-center justify-content-center gap-1" for="cU"><img src="https://svgs.scryfall.io/card-symbols/U.svg" alt="" width="18" height="18" decoding="async"> <span>青</span></label>
           </div>
           <div class="col-4 col-sm-2">
             <input type="checkbox" class="btn-check" id="cB" value="B" autocomplete="off">
-            <label class="btn btn-color btn-color-B w-100 d-flex align-items-center justify-content-center gap-1" for="cB"><img src="https://svgs.scryfall.io/card-symbols/B.svg" alt="B" width="18" height="18"> <span>黒</span></label>
+            <label class="btn btn-color btn-color-B w-100 d-flex align-items-center justify-content-center gap-1" for="cB"><img src="https://svgs.scryfall.io/card-symbols/B.svg" alt="" width="18" height="18" decoding="async"> <span>黒</span></label>
           </div>
           <div class="col-4 col-sm-2">
             <input type="checkbox" class="btn-check" id="cR" value="R" autocomplete="off">
-            <label class="btn btn-color btn-color-R w-100 d-flex align-items-center justify-content-center gap-1" for="cR"><img src="https://svgs.scryfall.io/card-symbols/R.svg" alt="R" width="18" height="18"> <span>赤</span></label>
+            <label class="btn btn-color btn-color-R w-100 d-flex align-items-center justify-content-center gap-1" for="cR"><img src="https://svgs.scryfall.io/card-symbols/R.svg" alt="" width="18" height="18" decoding="async"> <span>赤</span></label>
           </div>
           <div class="col-4 col-sm-2">
             <input type="checkbox" class="btn-check" id="cG" value="G" autocomplete="off">
-            <label class="btn btn-color btn-color-G w-100 d-flex align-items-center justify-content-center gap-1" for="cG"><img src="https://svgs.scryfall.io/card-symbols/G.svg" alt="G" width="18" height="18"> <span>緑</span></label>
+            <label class="btn btn-color btn-color-G w-100 d-flex align-items-center justify-content-center gap-1" for="cG"><img src="https://svgs.scryfall.io/card-symbols/G.svg" alt="" width="18" height="18" decoding="async"> <span>緑</span></label>
           </div>
           <div class="col-4 col-sm-2">
             <input type="checkbox" class="btn-check" id="cC" value="C" autocomplete="off">
-            <label class="btn btn-color btn-color-C w-100 d-flex align-items-center justify-content-center gap-1" for="cC"><img src="https://svgs.scryfall.io/card-symbols/C.svg" alt="C" width="18" height="18"> <span>無</span></label>
+            <label class="btn btn-color btn-color-C w-100 d-flex align-items-center justify-content-center gap-1" for="cC"><img src="https://svgs.scryfall.io/card-symbols/C.svg" alt="" width="18" height="18" decoding="async"> <span>無</span></label>
           </div>
         </div>
       </div>
@@ -254,37 +305,39 @@
     <div id="filterSummary" class="d-flex flex-wrap gap-1 mb-2"></div>
 
     <!-- 件数 -->
-    <div id="stat" class="text-muted small mb-2"></div>
+    <h2 id="cardsTitle" class="visually-hidden">カード一覧</h2>
+    <div id="stat" class="text-muted small mb-2" role="status" aria-atomic="true"></div>
 
     <!-- グリッド -->
-    <div id="grid" class="row g-3"></div>
+    <div id="grid" class="row g-3" role="region" aria-labelledby="cardsTitle" aria-busy="true" tabindex="-1"></div>
 
     <!-- もっと見るボタン -->
     <div id="loadMoreWrap" class="text-center py-3 d-none">
-      <button id="loadMoreBtn" class="btn btn-outline-primary px-5" style="border-color: var(--hr-orange); color: var(--hr-orange);">
+      <button id="loadMoreBtn" class="btn btn-outline-primary px-5" aria-controls="grid">
         <span id="loadMoreLabel">もっと見る</span> (<span id="loadMoreRemaining">0</span>)
       </button>
     </div>
   </main>
 
   <!-- ===== モバイルフィルター Offcanvas ===== -->
-  <div class="offcanvas offcanvas-bottom" tabindex="-1" id="filterOffcanvas">
-    <div class="offcanvas-header" style="background: var(--hr-orange); color: #fff;">
-      <h5 class="offcanvas-title" id="offcanvasFilterTitle">フィルター</h5>
-      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+  <div class="offcanvas offcanvas-bottom" tabindex="-1" id="filterOffcanvas" aria-labelledby="offcanvasFilterTitle">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="offcanvasFilterTitle">フィルター</h2>
+      <button type="button" class="btn-close" data-bs-theme="light" data-bs-dismiss="offcanvas" id="filterClose" aria-label="閉じる"></button>
     </div>
     <div class="offcanvas-body" id="filterMobileSlot"></div>
   </div>
 
   <!-- ===== カードモーダル ===== -->
-  <div class="modal fade" id="cardModal" tabindex="-1">
+  <div class="modal fade" id="cardModal" tabindex="-1" aria-labelledby="modalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content">
+        <h2 id="modalTitle" class="visually-hidden" aria-live="polite" aria-atomic="true">カード詳細</h2>
         <div class="modal-body text-center p-0">
           <button type="button" id="modalClose" class="btn-close bg-white position-absolute top-0 end-0 m-2 p-2" data-bs-theme="light" data-bs-dismiss="modal" aria-label="閉じる"></button>
-          <button class="modal-nav-btn prev" id="modalPrev">&#10094;</button>
-          <img id="modalImg" class="img-fluid" style="max-height: 80vh; object-fit: contain;">
-          <button class="modal-nav-btn next" id="modalNext">&#10095;</button>
+          <button class="modal-nav-btn prev" id="modalPrev" aria-label="前のカード">&#10094;</button>
+          <img id="modalImg" class="img-fluid" alt="" width="488" height="680" decoding="async" style="max-height: 75vh; object-fit: contain;">
+          <button class="modal-nav-btn next" id="modalNext" aria-label="次のカード">&#10095;</button>
         </div>
         <div class="modal-footer flex-column align-items-start p-3" id="modalMeta"></div>
       </div>
@@ -303,27 +356,28 @@
           <a href="https://bsky.app/profile/black777cat.bsky.social" target="_blank" rel="noopener noreferrer">Bluesky</a> /
           <a href="https://www.amazon.co.jp/hz/wishlist/ls/1Z0X9ZM1D65A7?ref_=wl_share" target="_blank" rel="noopener noreferrer" id="footerGift">ギフトを贈る</a>
         </div>
-        <button class="btn btn-sm btn-outline-light" id="cacheClearBtn" style="font-size:0.65rem;" title="キャッシュクリア">🗑 <span id="cacheClearLabel">キャッシュクリア</span></button>
+        <button class="btn btn-sm btn-outline-light" id="cacheClearBtn" title="キャッシュクリア">🗑 <span id="cacheClearLabel">キャッシュクリア</span></button>
       </div>
-      <p class="mb-1" style="font-size:10px; opacity:0.8;" id="footerDisclaimer">
+      <p class="mb-1" id="footerDisclaimer">
         このサイトはファンコンテンツ・ポリシーに沿った非公式のファンコンテンツです。
         ウィザーズ社の認可/許諾は得ていません。
         題材の一部に、ウィザーズ・オブ・ザ・コースト社の財産を含んでいます。
         &copy; Wizards of the Coast LLC.
         <a href="https://company.wizards.com/ja/legal/fancontentpolicy" target="_blank" rel="noopener noreferrer" id="footerPolicy">ポリシー</a>
       </p>
-      <p class="mb-0" style="font-size:10px; opacity:0.6;">
+      <p class="mb-1"><a id="videoSource" href="https://www.youtube.com/@hareruya_mtg" target="_blank" rel="noopener noreferrer">晴れる屋 MTG の動画</a></p>
+      <p class="mb-0" lang="en">
         Card data &amp; images provided by <a href="https://scryfall.com/" target="_blank" rel="noopener noreferrer">Scryfall API</a>.
         Scryfall is not affiliated with this site.
       </p>
-      <p class="mb-0 mt-1" style="font-size:10px; opacity:0.8;">
+      <p class="mb-0 mt-1">
         <span id="analyticsNotice">Google Analytics は同意した場合のみ読み込まれます。</span>
-        <button type="button" class="btn btn-link p-0 align-baseline" id="analyticsSettingsBtn" style="font-size:inherit; color:inherit;">設定</button>
+        <button type="button" class="btn btn-link p-0 align-baseline" id="analyticsSettingsBtn" aria-controls="analyticsConsent" aria-haspopup="dialog" style="font-size:inherit; color:inherit;">設定</button>
       </p>
     </div>
   </footer>
 
-  <aside class="analytics-consent p-3" id="analyticsConsent" role="dialog" aria-labelledby="analyticsConsentTitle" hidden>
+  <aside class="analytics-consent p-3" id="analyticsConsent" role="dialog" aria-labelledby="analyticsConsentTitle" aria-describedby="analyticsConsentText" hidden>
     <p class="fw-bold mb-1" id="analyticsConsentTitle">アクセス解析について</p>
     <p class="small mb-2"><span id="analyticsConsentText">利用状況の改善のため Google Analytics を使用します。同意するまでデータは送信しません。</span> <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" id="analyticsPrivacy">Google プライバシー ポリシー</a></p>
     <div class="d-flex gap-2 justify-content-end">
@@ -334,7 +388,7 @@
 
   <template id="storeIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></template>
   <template id="skeleton"><div class="card h-100"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text skeleton-text-short"></div></div></template>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module">
     import {
       KEY_IMG, KEY_EPISODE, cardId, sameCardRows,
@@ -364,6 +418,9 @@
     const I18N = {
       ja: {
         siteTitle: '晴れる屋コマンダーオタクカード紹介カード一覧',
+        cards: 'カード一覧', skip: 'カード一覧へ移動', language: '英語に切替',
+        filters: 'カードの検索と絞り込み', presenter: 'プレゼンター', sortBy: '並び替えの基準', direction: '並び順',
+        enlarge: '画像を拡大', unavailable: '画像を読み込めません', video: '動画', source: '晴れる屋 MTG の動画',
         unofficial: '非公式ファンサイト',
         filterBtn: 'フィルター',
         searchPlaceholder: 'カード名・本文・テーマで検索',
@@ -407,6 +464,9 @@
       },
       en: {
         siteTitle: 'Hareruya Commander Otaku Card List',
+        cards: 'Card list', skip: 'Skip to cards', language: 'Switch to Japanese',
+        filters: 'Search and filter cards', presenter: 'Presenter', sortBy: 'Sort by', direction: 'Sort order',
+        enlarge: 'Enlarge image', unavailable: 'Image unavailable', video: 'Video', source: 'Hareruya MTG videos',
         unofficial: 'Unofficial Fan Site',
         filterBtn: 'Filters',
         searchPlaceholder: 'Search name, rules text, or theme...',
@@ -459,6 +519,10 @@
       document.documentElement.lang = lang;
       document.title = l.siteTitle;
       document.getElementById('siteTitle').textContent = l.siteTitle;
+      document.getElementById('skipToCards').textContent = l.skip;
+      document.getElementById('cardsTitle').textContent = l.cards;
+      document.getElementById('videoSource').textContent = l.source;
+      document.getElementById('filterPanel').setAttribute('aria-label', l.filters);
       document.getElementById('unofficialBadge').textContent = l.unofficial;
       document.getElementById('filterToggleLabel').textContent = l.filterBtn;
       document.getElementById('q').placeholder = l.searchPlaceholder;
@@ -491,7 +555,7 @@
       for (const [id, label] of Object.entries({
         modalPrev: l.previous, modalNext: l.next, modalClose: l.close, qClear: l.clear,
         resetBtn: l.reset, favFilter: l.favoritesOnly, colorBox: l.sortColor, cacheClearBtn: l.cacheLabel,
-        presenter: l.presAll, sortKey: l.sortNone, sortDir: l.sortAsc + ' / ' + l.sortDesc,
+        presenter: l.presenter, sortKey: l.sortBy, sortDir: l.direction, filterClose: l.close, langToggle: l.language,
       })) {
         const el = document.getElementById(id);
         el.setAttribute('aria-label', label);
@@ -555,7 +619,7 @@
     function showStar(btn, id) {
       const active = favorites.has(id);
       btn.textContent = active ? '★' : '☆';
-      btn.style.color = active ? 'var(--hr-orange)' : 'var(--bs-secondary-color)';
+      btn.style.color = active ? 'var(--hr-accent)' : 'var(--bs-secondary-color)';
       btn.setAttribute('aria-pressed', active);
     }
     function favoriteButton(row, modal = false) {
@@ -569,12 +633,22 @@
         stars.get(id).push(btn);
       }
       showStar(btn, id);
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', event => {
         if (favorites.has(id)) favorites.delete(id);
         else favorites.add(id);
         storage.set(FAV_KEY, JSON.stringify([...favorites]));
         favCount.textContent = favorites.size;
-        if (favOnly) return applyFilterSort(true);
+        if (favOnly) {
+          const index = view.indexOf(row);
+          applyFilterSort(true);
+          if (event?.detail === 0) {
+            if (!modal) {
+              const col = grid.children[Math.min(index, grid.children.length - 1)];
+              (col?.querySelector('.fav-btn') || filterFocusTarget()).focus();
+            } else if (view.length) modalStar.btn.focus();
+          }
+          return;
+        }
         for (const star of stars.get(id) || []) showStar(star, id);
         if (modalStar?.id === id) showStar(modalStar.btn, id);
       });
@@ -603,6 +677,14 @@
       return link;
     }
 
+    function appendVideo(parent, row) {
+      const episode = s(row[KEY_EPISODE]);
+      const link = cardLink(row, KEY_YT);
+      if (!episode && !link.href) return;
+      link.textContent = episode ? (lang === 'en' ? 'Ep. ' + episode : episode + '話') : t().video;
+      parent.appendChild(link);
+    }
+
     // ===== DOM =====
     const ALL = [];
     let view = [];
@@ -624,8 +706,9 @@
     function manaIcon(color) {
       const img = document.createElement('img');
       img.className = 'mana-sym';
+      img.decoding = 'async';
       img.src = `https://svgs.scryfall.io/card-symbols/${color}.svg`;
-      img.alt = color;
+      img.alt = t().colorNames[color];
       img.width = 16;
       img.height = 16;
       return img;
@@ -640,10 +723,11 @@
     const PAGE_SIZE = 60;
     let displayCount = PAGE_SIZE;
 
-    document.getElementById('loadMoreBtn').addEventListener('click', () => {
+    document.getElementById('loadMoreBtn').addEventListener('click', event => {
       const start = displayCount;
       displayCount += PAGE_SIZE;
       render(view, start);
+      if (event?.detail === 0) (grid.children[start]?.querySelector('.card-img-top') || grid).focus();
     });
 
     // ===== レンダリング =====
@@ -663,9 +747,9 @@
 
         const col = document.createElement('div');
         col.className = 'col-6 col-sm-4 col-md-3 col-lg-2';
-        if (shown < 24) {
+        if (shown >= 6 && shown < 24) {
           col.classList.add('fade-in');
-          col.style.animationDelay = (Math.min(shown, 20) * 25) + 'ms';
+          col.style.animationDelay = ((shown - 6) * 10) + 'ms';
         }
 
         const card = document.createElement('div');
@@ -673,11 +757,18 @@
 
         const img = document.createElement('img');
         img.className = 'card-img-top';
-        img.loading = shown < 12 ? 'eager' : 'lazy';
+        img.width = 488;
+        img.height = 680;
+        img.loading = shown < 6 ? 'eager' : 'lazy';
+        if (shown === 0) img.fetchPriority = 'high';
         img.decoding = 'async';
-        img.src = url;
         img.alt = title;
         img.setAttribute('role', 'button');
+        img.setAttribute('aria-label', t().enlarge + ' ' + title);
+        if (cardModal) {
+          img.setAttribute('aria-haspopup', 'dialog');
+          img.setAttribute('aria-controls', 'cardModal');
+        }
         img.tabIndex = 0;
         img.addEventListener('click', () => openModal(idx, img));
         img.addEventListener('keydown', e => {
@@ -686,7 +777,13 @@
             openModal(idx, img);
           }
         });
-        img.onerror = function () { this.style.display = 'none'; };
+        img.onerror = () => {
+          const fallback = document.createElement('span');
+          fallback.className = 'image-unavailable';
+          fallback.textContent = t().unavailable;
+          img.replaceWith(fallback);
+        };
+        img.src = url;
 
         const body = document.createElement('div');
         body.className = 'card-body p-2';
@@ -710,12 +807,7 @@
         const cmcSpan = document.createElement('span');
         cmcSpan.textContent = 'CMC:' + (Number.isFinite(cmcVal) ? cmcVal : '-');
         meta1.appendChild(cmcSpan);
-        const ep = s(row[KEY_EPISODE]);
-        if (ep) {
-          const epLink = cardLink(row, KEY_YT);
-          epLink.textContent = ep + (lang === 'en' ? 'ep' : '話');
-          meta1.appendChild(epLink);
-        }
+        appendVideo(meta1, row);
 
         // メタ2: プレゼンター + 晴れる屋リンク
         const meta2 = document.createElement('div');
@@ -737,6 +829,7 @@
       }
 
       grid.appendChild(frag);
+      grid.setAttribute('aria-busy', 'false');
       stat.textContent = t().stat(shown, ALL.length);
 
       // もっと見るボタン
@@ -765,7 +858,7 @@
       if (favOnly) view = view.filter(row => favorites.has(cardId(row)));
       sortCards(view, sortKey, sortDir, lang);
 
-      render(view);
+      if (ALL.length || state !== 'updating') render(view);
       updateFilterSummary(q, presSel, checked, cmc);
       if (current) {
         const next = view.findIndex(row => row === current ||
@@ -777,11 +870,19 @@
     }
 
     // ===== フィルターサマリー =====
+    function filterFocusTarget() {
+      return document.getElementById('filterSummary').querySelector('button') || grid;
+    }
+
     function updateFilterSummary(q, presSel, checked, cmc) {
       const summary = document.getElementById('filterSummary');
       summary.replaceChildren();
       let count = 0;
 
+      if (favOnly) {
+        count++;
+        summary.appendChild(makeBadge('★ ' + t().favoritesOnly, () => { setFavOnly(false); applyFilterSort(); }));
+      }
       if (q) {
         count++;
         summary.appendChild(makeBadge('🔍 ' + q, () => { document.getElementById('q').value = ''; document.getElementById('qClear').classList.add('d-none'); applyFilterSort(); }));
@@ -799,11 +900,6 @@
         const cn = t().colorNames;
         summary.appendChild(makeBadge(cn[c] || c, () => { document.getElementById('c' + c).checked = false; applyFilterSort(); }));
       });
-      if (favOnly) {
-        count++;
-        summary.appendChild(makeBadge('★', () => { setFavOnly(false); applyFilterSort(); }));
-      }
-
       const badge = document.getElementById('filterCount');
       if (count > 0) { badge.textContent = count; badge.classList.remove('d-none'); }
       else { badge.classList.add('d-none'); }
@@ -812,13 +908,19 @@
     function makeBadge(text, onRemove) {
       const span = document.createElement('span');
       span.className = 'badge bg-secondary filter-badge d-flex align-items-center gap-1';
-      span.textContent = text;
+      const label = document.createElement('span');
+      label.className = 'text-truncate';
+      label.textContent = text;
+      label.title = text;
+      span.appendChild(label);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-close btn-close-white';
       btn.setAttribute('aria-label', t().clear + ' ' + text);
-      btn.style.fontSize = '0.5rem';
-      btn.addEventListener('click', onRemove);
+      btn.addEventListener('click', event => {
+        onRemove();
+        if (event?.detail === 0) filterFocusTarget().focus();
+      });
       span.appendChild(btn);
       return span;
     }
@@ -834,6 +936,7 @@
       document.getElementById('q').value = '';
       document.getElementById('qClear').classList.add('d-none');
       applyFilterSort();
+      document.getElementById('q').focus();
     });
     document.getElementById('presenter').addEventListener('change', onChange);
     document.getElementById('cmcFilter').addEventListener('input', onChange);
@@ -859,11 +962,20 @@
     const desktopSlot = document.getElementById('filterDesktopSlot');
     const mobileSlot = document.getElementById('filterMobileSlot');
     const offcanvasEl = document.getElementById('filterOffcanvas');
+    const filterToggle = document.getElementById('filterToggleBtn');
 
+    // Let Bootstrap close the panel without also clearing the native search input.
+    document.getElementById('q').addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || filterToggle.getAttribute('aria-expanded') !== 'true') return;
+      if (event.isComposing) event.stopPropagation();
+      else event.preventDefault();
+    });
     offcanvasEl.addEventListener('show.bs.offcanvas', () => {
+      filterToggle.setAttribute('aria-expanded', 'true');
       mobileSlot.appendChild(filterPanel);
     });
     offcanvasEl.addEventListener('hidden.bs.offcanvas', () => {
+      filterToggle.setAttribute('aria-expanded', 'false');
       desktopSlot.appendChild(filterPanel);
     });
 
@@ -875,7 +987,7 @@
     if (!cardModal) {
       // Keep the filters and the verified image link usable during a CDN outage.
       desktopSlot.classList.remove('d-none');
-      document.getElementById('filterToggleBtn').hidden = true;
+      filterToggle.hidden = true;
     }
     const modalImg = document.getElementById('modalImg');
     const modalMeta = document.getElementById('modalMeta');
@@ -883,7 +995,7 @@
     const next = document.getElementById('modalNext');
     modalEl.addEventListener('hidden.bs.modal', () => {
       const target = opener?.isConnected === false
-        ? grid.children[modalIdx]?.querySelector('.card-img-top') || grid.querySelector('.card-img-top') || document.getElementById('langToggle')
+        ? grid.children[modalIdx]?.querySelector('.card-img-top') || grid.querySelector('.card-img-top') || filterFocusTarget()
         : opener;
       modalIdx = -1;
       modalStar = null;
@@ -905,7 +1017,7 @@
       const title = getTitle(row);
       modalImg.src = row[KEY_IMG];
       modalImg.alt = title;
-      modalEl.setAttribute('aria-label', title);
+      document.getElementById('modalTitle').textContent = title;
       modalMeta.replaceChildren();
 
       const h = document.createElement('div');
@@ -925,12 +1037,7 @@
       colorDots(row).forEach(d => info.appendChild(d));
       const cmcVal = getCmc(row);
       if (Number.isFinite(cmcVal)) { const sp = document.createElement('span'); sp.textContent = 'CMC: ' + cmcVal; info.appendChild(sp); }
-      const ep = s(row[KEY_EPISODE]);
-      if (ep) {
-        const epA = cardLink(row, KEY_YT);
-        epA.textContent = ep + (lang === 'en' ? ' ep' : '話');
-        info.appendChild(epA);
-      }
+      appendVideo(info, row);
       if (row[KEY_COMM]) { const sp = document.createElement('span'); sp.textContent = t().commander + ': ' + row[KEY_COMM]; info.appendChild(sp); }
       info.appendChild(storeLink(row));
       modalMeta.appendChild(info);
@@ -977,6 +1084,8 @@
 
     // ===== Google Analytics（同意後のみ） =====
     const analyticsConsent = document.getElementById('analyticsConsent');
+    const analyticsSettings = document.getElementById('analyticsSettingsBtn');
+    let reopened = false;
     let analyticsLoaded = false;
     let analyticsChoice = storage.get(ANALYTICS_CONSENT_KEY);
 
@@ -1000,10 +1109,16 @@
       document.head.appendChild(script);
     }
 
+    function closeAnalyticsSettings() {
+      analyticsConsent.hidden = true;
+      if (reopened) analyticsSettings.focus();
+      reopened = false;
+    }
+
     function setAnalyticsConsent(value) {
       analyticsChoice = value;
       const saved = storage.set(ANALYTICS_CONSENT_KEY, value);
-      analyticsConsent.hidden = true;
+      closeAnalyticsSettings();
       if (value === 'granted') {
         window['ga-disable-' + GA_MEASUREMENT_ID] = false;
         loadAnalytics();
@@ -1016,7 +1131,14 @@
 
     document.getElementById('analyticsAccept').addEventListener('click', () => setAnalyticsConsent('granted'));
     document.getElementById('analyticsDecline').addEventListener('click', () => setAnalyticsConsent('denied'));
-    document.getElementById('analyticsSettingsBtn').addEventListener('click', () => { analyticsConsent.hidden = false; });
+    analyticsSettings.addEventListener('click', () => {
+      reopened = true;
+      analyticsConsent.hidden = false;
+      document.getElementById('analyticsDecline').focus();
+    });
+    analyticsConsent.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !e.isComposing) closeAnalyticsSettings();
+    });
 
     if (analyticsChoice === 'granted') loadAnalytics();
     else if (analyticsChoice !== 'denied') analyticsConsent.hidden = false;
@@ -1124,7 +1246,10 @@
         const fallback = displayableRows(cached.rows);
         if (fallback.length) showRows(fallback, cached.savedAt);
       }
-      if (!ALL.length) grid.replaceChildren();
+      if (!ALL.length) {
+        grid.replaceChildren();
+        grid.setAttribute('aria-busy', 'false');
+      }
       checkAge();
     }
   </script>
