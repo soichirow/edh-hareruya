@@ -144,7 +144,7 @@ function indexCards_(rows, targetIds) {
 function literalCell_(value, header) {
   return (header === 'ID' && /^(?:-[\w-]{10}|\d+)$/.test(value)) ||
     (['Power', 'Toughness'].includes(header) && /^[+-]\d+(?: \/\/ (?:[+-]?\d+|\*)?)?$/.test(value)) ||
-    (header === 'オラクルテキスト' && /^[+-]\d+[:：]/.test(value));
+    (header === 'オラクルテキスト' && /^[+-](?:\d+|X)[:：]/.test(value));
 }
 
 function draftCell_(value, header) {
@@ -282,13 +282,13 @@ function upsertDraftRows_(rows, fromWebhook = false) {
     }
     if (properties) managed.add(key);
   }
+  assertBatchUnchanged_(sheet, updates, () => true);
   const stamps = {};
   if (managed.size) {
     // Reserve the exact encoded size of a SHA-256 digest, including its marker.
     for (const key of managed) stamps[DRAFT_STAMP + key] = '=' + draftContent_(incoming.get(key));
     reserveStamps_(ss, properties, current, stamps);
   }
-  assertBatchUnchanged_(sheet, updates, () => true);
   // Fail closed if a flush or post-write read is interrupted. A pending guard
   // cannot authorize automatic publication of an unverified sheet value.
   if (managed.size) properties.setProperties(Object.fromEntries(Object.keys(stamps).map(k => [k, 'pending'])), false);
@@ -402,6 +402,7 @@ function applyDrafts_(ss, sheet, pending, options, result) {
       });
     if (typeof row[11] !== 'string' || !row[11].trim()) throw new DraftError_('invalid_input');
     const id = String(row[1]).trim();
+    row[1] = id;
     const key = cardKey_(id, row[8]);
     if (options.fromWebhook && draft.row[29] === '下書き') {
       const stamp = stamps[DRAFT_STAMP + key];

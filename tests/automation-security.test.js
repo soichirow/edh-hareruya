@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import process from 'node:process';
 import { HEADERS, validateRows, validateRepairs } from '../scripts/otaku-automation/schema.mjs';
 import { main, runCli } from '../scripts/otaku-automation/cli.mjs';
 import { send } from '../scripts/otaku-automation/gas-client.mjs';
@@ -42,6 +43,12 @@ describe('シートとウェブアプリの境界', () => {
     expect(output[1]).toBe("'-0123456789");
     expect(output[21]).toBe("'+1: カードを引く");
     expect(output[22]).toBe("'-1");
+    for (const loyalty of ['-X: 対象を破壊する', '+X：カードを引く']) {
+      const pw = { ...row, オラクルテキスト: loyalty };
+      expect(() => validateRows([pw])).not.toThrow();
+      expect(gas.draftCell_(loyalty, 'オラクルテキスト')).toBe(loyalty);
+      expect(gas.sheetValues_(dbRow(pw))[21]).toBe("'" + loyalty);
+    }
   });
 
   it.each([{ ステータス: '承認済み' }, { ステータス: '反映済み' }, { 動画URL: 'http://example.org/a' },
@@ -226,4 +233,19 @@ describe('ローカル境界', () => {
       await expect(check(fetchFn, url)).rejects.toThrow();
       expect(fetchFn).not.toHaveBeenCalled();
     });
+
+  it('シンボリックリンク経由の cwd でも docs/ や gas/ への出力を拒否する', async () => {
+    const { outputDirectory } = await import('../scripts/otaku-automation/local-files.mjs');
+    const target = join(root, 'repo-real');
+    const link = join(root, 'repo-link');
+    await mkdir(join(target, 'docs'), { recursive: true });
+    await symlink(target, link);
+    const prev = process.cwd();
+    process.chdir(link);
+    try {
+      await expect(outputDirectory(join(target, 'docs', 'sub'))).rejects.toThrow('安全な作業用パス');
+    } finally {
+      process.chdir(prev);
+    }
+  });
 });

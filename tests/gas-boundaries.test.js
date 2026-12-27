@@ -315,4 +315,41 @@ describe('範囲単位の更新', () => {
     expect(db._data[235][28]).toBe(2);
     expect(reads).not.toHaveBeenCalledWith(2, 1, data.length, 29);
   });
+
+  it('手動下書きの ID に前後空白があってもトリムして反映し、動画自動取得に重複登録しない', () => {
+    const { post, db, sheets, videos } = runtime();
+    expect(post(push(row)).result?.inserted).toBe(1);
+    sheets.自動抽出下書き._data[1][1] = ' ' + id + ' ';
+    sheets.自動抽出下書き._data[1][29] = '承認済み';
+    expect(post(publish).result?.inserted).toBe(1);
+    expect(db._data[1][1]).toBe(id);
+    expect(videos._data[1][1]).toBe(id);
+    const second = { ...row, 紹介順: 2, 紹介カード: '沼' };
+    expect(post(push(second)).result?.inserted).toBe(1);
+    sheets.自動抽出下書き._data[1][1] = id + ' ';
+    sheets.自動抽出下書き._data[1][29] = '承認済み';
+    expect(post(publish).result?.inserted).toBe(1);
+    expect(videos._data).toHaveLength(2);
+  });
+
+  it('upsert_draft が draft_changed で失敗するときはプロパティの整理を行わない', () => {
+    const { post, properties, sheets } = runtime();
+    expect(post(push(row)).result?.inserted).toBe(1);
+    properties['otaku.draft.orphan00001:1'] = '=' + 'a'.repeat(44);
+    properties.filler = 'x'.repeat(405000);
+    const before = { ...properties };
+    const draftSheet = sheets.自動抽出下書き;
+    const origGetRange = draftSheet.getRange.bind(draftSheet);
+    let mutated = false;
+    draftSheet.getRange = (...args) => {
+      const range = origGetRange(...args);
+      if (!mutated && args[0] === 2 && args[1] === 1 && args[2] === 1 && args[3] === 33) {
+        mutated = true;
+        draftSheet._data[1][15] = '競合編集';
+      }
+      return range;
+    };
+    expect(post(push({ ...row, テーマ: '更新後' })).error).toBe('draft_changed');
+    expect(properties).toEqual(before);
+  });
 });

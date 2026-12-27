@@ -64,7 +64,7 @@ function validateCell(key, value) {
   if (typeof value !== 'string' || value.length > 50000) throw new Error('不正なセル値です ' + key);
   if (key === 'ID') return validateId(value);
   if (['Power', 'Toughness'].includes(key) && /^[+-]\d+(?: \/\/ (?:[+-]?\d+|\*)?)?$/.test(value)) return;
-  if (key === 'オラクルテキスト' && /^[+-]\d+[:：]/.test(value)) return;
+  if (key === 'オラクルテキスト' && /^[+-](?:\d+|X)[:：]/.test(value)) return;
   if (/^[\s\u200b-\u200f\u2060]*[=+\-@\p{Cc}]/u.test(value)) throw new Error('不正なセル値です ' + key);
 }
 

@@ -53,12 +53,23 @@ export async function outputDirectory(value) {
   const path = checkedPath(value);
   if (path === parse(path).root || inStage(path)) throw invalidPath();
   // The default macOS filesystem is case-insensitive and may normalize kana.
-  const canonical = path => path.normalize('NFC').toLowerCase();
-  for (const base of [process.cwd(), project]) {
-    const local = relative(canonical(base), canonical(path));
+  const canonical = p => p.normalize('NFC').toLowerCase();
+  const bases = [process.cwd(), project];
+  const resolvedBases = [];
+  for (const base of bases) {
+    const resolvedBase = await realpath(base).catch(() => base);
+    resolvedBases.push(resolvedBase);
+    for (const root of new Set([base, resolvedBase])) {
+      const local = relative(canonical(root), canonical(path));
+      if (!local || /^(?:docs|gas)(?:\/|$)/.test(local)) throw invalidPath();
+    }
+  }
+  const realDir = await directory(path);
+  for (const resolvedBase of resolvedBases) {
+    const local = relative(canonical(resolvedBase), canonical(realDir));
     if (!local || /^(?:docs|gas)(?:\/|$)/.test(local)) throw invalidPath();
   }
-  return directory(path);
+  return realDir;
 }
 
 const marker = (dir, kind) => join(dir, '.otaku-' + kind + '-incomplete');
