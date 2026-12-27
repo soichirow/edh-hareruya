@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { HEADERS } from '../scripts/otaku-automation/schema.mjs';
 import {
   createMockSheet,
   createMockPropertiesService,
@@ -135,7 +136,7 @@ describe('findImageCardPreferEn', () => {
       fetchedUrls.push(url);
       return {
         object: 'card',
-        lang: 'en',
+        lang: 'en', name: 'Sol Ring',
         image_uris: { normal: 'https://img.scryfall.com/en.jpg' },
       };
     };
@@ -213,8 +214,9 @@ describe('fetchJsonWithRetry_', () => {
 describe('doGet (JSON API)', () => {
   function setupDoGet() {
     const dbSheet = createMockSheet(
-      ['名前', '色', 'CMC'],
-      [['Sol Ring', '', 1], ['Lightning Bolt', 'R', 1]]
+      [...HEADERS],
+      [['Sol Ring', '', 1], ['Lightning Bolt', 'R', 1]].map(([name, colors, cmc]) =>
+        HEADERS.map(h => ({ 'カード名 (英語)': name, Colors: colors, CMC: cmc })[h] ?? ''))
     );
     const SpreadsheetApp = createMockSpreadsheetApp({ 'データベース': dbSheet });
     const ContentService = createMockContentService();
@@ -229,7 +231,7 @@ describe('doGet (JSON API)', () => {
   }
 
   it('何度呼ばれてもアクセスログは1日1行に集計する', () => {
-    const dbSheet = createMockSheet(['名前'], [['Sol Ring']]);
+    const dbSheet = createMockSheet([...HEADERS], [['Sol Ring']]);
     const logSheet = createMockSheet(['日時']);
     const SpreadsheetApp = createMockSpreadsheetApp({ 'データベース': dbSheet, 'アクセスログ': logSheet });
     const { doGet } = createDoGet({ SpreadsheetApp, ContentService: createMockContentService() });
@@ -241,7 +243,7 @@ describe('doGet (JSON API)', () => {
   });
 
   it('前日の行が最後にあれば新しい日の行を足す', () => {
-    const dbSheet = createMockSheet(['名前'], [['Sol Ring']]);
+    const dbSheet = createMockSheet([...HEADERS], [['Sol Ring']]);
     const logSheet = createMockSheet(['日時'], [['2000-01-01 JST', 7]]);
     const SpreadsheetApp = createMockSpreadsheetApp({ 'データベース': dbSheet, 'アクセスログ': logSheet });
     const { doGet } = createDoGet({ SpreadsheetApp, ContentService: createMockContentService() });
@@ -259,7 +261,8 @@ describe('doGet (JSON API)', () => {
     expect(result._text).toBeDefined();
     const parsed = JSON.parse(result._text);
     expect(parsed).toHaveLength(2);
-    expect(parsed[0]['名前']).toBe('Sol Ring');
+    expect(Object.keys(parsed[0])).toEqual(HEADERS);
+    expect(parsed[0]['カード名 (英語)']).toBe('Sol Ring');
   });
 
   it('limitパラメータが効く', () => {
@@ -367,17 +370,17 @@ describe('updateLatestVideos', () => {
         }),
       },
       Videos: {
-        list: () => ({ items: videoItems }),
+        list: () => ({ items: videoItems.map(item => ({ status: { privacyStatus: 'public' }, ...item })) }),
       },
     };
   }
 
   it('API取得後のロック待ちで登録された動画と同一応答内の重複を除く', () => {
-    const videos = createMockSheet(['タイトル', '動画ID']);
-    const db = createMockSheet(Array(29).fill(''));
+    const videos = createMockSheet(['タイトル', '動画ID', '公開日(UTC)', '公開日(JST)', 'URL', 'サムネイルURL', '再生時間']);
+    const db = createMockSheet([...HEADERS]);
     const SpreadsheetApp = createMockSpreadsheetApp({ 動画自動取得: videos, データベース: db });
     const items = ['a', 'b', 'b', 'c'].map(id => ({
-      id, snippet: { title: 'オタクカード１', publishedAt: '2026-01-01T00:00:00Z' },
+      id, status: { privacyStatus: 'public' }, snippet: { title: 'オタクカード１', publishedAt: '2026-01-01T00:00:00Z' },
     }));
     const YouTube = createMockYouTube(items);
     const events = [];

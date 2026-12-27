@@ -57,7 +57,7 @@ describe('動画の差分', () => {
     ]);
   });
   it('障害や不完全なデータを差分なしとみなさない', async () => {
-    await expect(check(async () => response(null, 503))).rejects.toThrow('503');
+    await expect(check(async () => response(null, 503), undefined, vi.fn())).rejects.toThrow('503');
     expect(() => parseFeed('<html>')).toThrow();
     expect(() => compareVideos([], [{}])).toThrow();
     expect(() => compareVideos([], Array(3000).fill({ ID: id, 紹介カード: '' }))).toThrow('3000');
@@ -103,7 +103,7 @@ describe('動画素材', () => {
       if (args.includes('--skip-download')) {
         await writeFile(join(cwd, 'video.info.json'), JSON.stringify(info));
         await writeFile(join(cwd, 'video.ja.json3'), JSON.stringify(json3));
-      } else if (args.includes('-f')) {
+      } else if (args.includes('--remux-video')) {
         expect(args).toContain('18/best[height<=360]/worst[ext=mp4]');
         await writeFile(join(cwd, 'video.mp4'), 'mp4');
       } else {
@@ -261,8 +261,9 @@ describe('送信の制御', () => {
   });
 
   it('全件の承認と対象キーを送信し、修正競合は件数だけを表示する', async () => {
-    const fetchFn = vi.fn().mockResolvedValueOnce(response({ ok: true }))
-      .mockResolvedValueOnce(response({ ok: true, result: { conflicts: [repair], notFound: [], updated: 0 } }));
+    const fetchFn = vi.fn().mockResolvedValueOnce(response({ ok: true, result: {
+      inserted: 2, updated: 0, skipped: 0, videoIds: ['a', 'b'],
+    } })).mockResolvedValueOnce(response({ ok: true, result: { conflicts: [repair], notFound: [], updated: 0 } }));
     const expectedKeys = ['a:2', 'b:1'];
     await send('publish-draft', {}, { confirm: true, all: true, expectedKeys }, { env, fetchFn });
     expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toMatchObject({ action: 'publish_draft', approved: true, all: true, expectedKeys });
@@ -312,19 +313,22 @@ describe('送信の制御', () => {
     ['repair-cards', { action: 'repair_cards', repairs: [repair], approved: true }],
     ['publish-draft', { action: 'publish_draft', videoId: id, approved: true }],
   ])('%s のペイロードだけを送信し、結果には秘密を含めない', async (command, expected) => {
-    const fetchFn = vi.fn(async () => response({ ok: true, result: { updated: 1, echo: env.OTAKU_GAS_TOKEN } }));
+    const counts = command === 'repair-cards' ? { updated: 1, notFound: [], conflicts: [] }
+      : { inserted: 0, updated: 1, skipped: 0, ...(command === 'push-draft' ? { total: 1 } : { videoIds: [id] }) };
+    const fetchFn = vi.fn(async () => response({ ok: true, result: { ...counts, echo: env.OTAKU_GAS_TOKEN } }));
     const result = await send(command, data, { confirm: true, videoId: id }, { env, fetchFn });
     const [[url, options]] = fetchFn.mock.calls;
     expect(url).toBe(env.OTAKU_GAS_WEBHOOK_URL);
     expect(options.method).toBe('POST');
     expect(JSON.parse(options.body)).toEqual({ token: env.OTAKU_GAS_TOKEN, ...expected });
-    expect(result.result).toEqual({ updated: 1 });
+    expect(result.result).toEqual(command === 'repair-cards' ? { updated: 1, notFound: 0, conflicts: 0 }
+      : { inserted: 0, updated: 1, skipped: 0, ...(command === 'push-draft' ? { total: 1 } : {}) });
     expect(JSON.stringify(result)).not.toContain(env.OTAKU_GAS_TOKEN);
   });
   it('GASのリダイレクトはGETのみで追跡する', async () => {
     const fetchFn = vi.fn().mockResolvedValueOnce({
       status: 302, headers: { get: () => 'https://script.googleusercontent.com/macros/echo' },
-    }).mockResolvedValueOnce(response({ ok: true }));
+    }).mockResolvedValueOnce(response({ ok: true, result: { inserted: 1, updated: 0, skipped: 0, total: 1 } }));
     await send('push-draft', data, {}, { env, fetchFn });
     expect(fetchFn.mock.calls[1][1].body).toBeUndefined();
   });

@@ -1,13 +1,18 @@
+import { createHash } from 'node:crypto';
+
 /**
  * GAS グローバルサービスのモック
  */
 
 export function createMockSheet(headers = [], data = []) {
   const allValues = headers.length ? [headers, ...data] : [...data];
+  const stored = value => typeof value === 'string' && value.startsWith("'") ? value.slice(1) : value;
   let width = Math.max(26, headers.length);
+  const formulas = new Map();
   const sheet = {
     _name: 'MockSheet',
     _data: allValues,
+    _formulas: formulas,
     getDataRange: () => ({
       getValues: () => [...allValues.map(r => [...r])],
     }),
@@ -26,11 +31,13 @@ export function createMockSheet(headers = [], data = []) {
             }
             return result;
           },
+          getFormulas: () => Array.from({ length: numRows }, (_, r) =>
+            Array.from({ length: numCols }, (_, c) => formulas.get((row + r) + ':' + (col + c)) ?? '')),
           setValues: (vals) => {
             for (let r = 0; r < numRows; r++) {
               while (allValues.length <= row - 1 + r) allValues.push(new Array(sheet.getLastColumn()).fill(''));
               for (let c = 0; c < numCols; c++) {
-                allValues[row - 1 + r][col - 1 + c] = vals[r][c];
+                allValues[row - 1 + r][col - 1 + c] = stored(vals[r][c]);
               }
             }
           },
@@ -50,7 +57,7 @@ export function createMockSheet(headers = [], data = []) {
         const [row, col] = args;
         return {
           getValue: () => allValues[row - 1]?.[col - 1] ?? '',
-          setValue: (value) => { allValues[row - 1][col - 1] = value; },
+          setValue: (value) => { allValues[row - 1][col - 1] = stored(value); },
         };
       }
       return { setValues: () => {}, clearContent: () => {}, sort: () => {} };
@@ -147,6 +154,9 @@ export function createMockUtilities() {
   const sleeps = [];
   return {
     _sleeps: sleeps,
+    DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+    computeDigest: (algorithm, data, encoding) => createHash(algorithm).update(data, encoding).digest(),
+    base64EncodeWebSafe: bytes => bytes.toString('base64url'),
     sleep: (ms) => { sleeps.push(ms); },
     formatDate: (date, tz, fmt) => {
       if (tz !== 'Asia/Tokyo') throw new Error('JST 以外のタイムゾーンです');
@@ -173,6 +183,8 @@ export function createMockPropertiesService(values = {}) {
   const properties = {
     getProperty: key => values[key] ?? null,
     setProperty: (key, value) => { values[key] = value; },
+    setProperties: updates => { Object.assign(values, updates); },
+    deleteProperty: key => { delete values[key]; },
   };
   return { getScriptProperties: () => properties };
 }
@@ -180,6 +192,7 @@ export function createMockPropertiesService(values = {}) {
 export function createMockLockService() {
   const calls = [];
   const lock = {
+    tryLock: ms => { calls.push(ms); return true; },
     waitLock: ms => calls.push(ms),
     releaseLock: () => calls.push('release'),
   };

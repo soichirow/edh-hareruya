@@ -1,5 +1,25 @@
 node_modules/
-gas/.clasp.json
+.clasp.json
+.clasprc.json
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+client_secret*.json
+service-account*.json
+token
+cookies*.txt
+*.info.json
+info.json
+.otaku-backups/
+.otaku-previous-frames/
+.otaku-work.lock
+.otaku-*-incomplete
 .claude/
 .wrangler/
 

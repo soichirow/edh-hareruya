@@ -129,10 +129,10 @@ function jaSearchResponse(printedName = '太陽の指輪', overrides = {}) {
 }
 
 /** cards/named?exact（英語画像）レスポンス */
-function enExactResponse() {
+function enExactResponse(name = 'Sol Ring') {
   return {
     object: 'card',
-    lang: 'en',
+    lang: 'en', name,
     image_uris: { normal: 'https://x/en.jpg' },
   };
 }
@@ -156,8 +156,8 @@ describe('createFetchMtgCardDataJa', () => {
     // カードごとに (1) cards/search lang:ja (2) cards/named?exact の2フェッチ
     UrlFetchApp._addResponse(200, jaSearchResponse());
     UrlFetchApp._addResponse(200, enExactResponse());
-    UrlFetchApp._addResponse(200, jaSearchResponse());
-    UrlFetchApp._addResponse(200, enExactResponse());
+    UrlFetchApp._addResponse(200, jaSearchResponse('魔力の墓所', { name: 'Mana Crypt', cmc: 0 }));
+    UrlFetchApp._addResponse(200, enExactResponse('Mana Crypt'));
 
     const run = gasAdapter.createFetchMtgCardDataJa(deps);
     const summary = run();
@@ -167,11 +167,11 @@ describe('createFetchMtgCardDataJa', () => {
     // 両行のR..AC列(18..29列, 0-indexed 17..28)が埋まる
     for (const rowIdx of [1, 2]) {
       const row = dbSheet._data[rowIdx];
-      expect(row[17]).toBe('太陽の指輪');        // R: カード名(日本語)
-      expect(row[18]).toBe('Sol Ring');          // S: カード名(英語)
+      expect(row[17]).toBe(rowIdx === 1 ? '太陽の指輪' : '魔力の墓所'); // R: カード名(日本語)
+      expect(row[18]).toBe(rowIdx === 1 ? 'Sol Ring' : 'Mana Crypt'); // S: カード名(英語)
       expect(row[26]).toBe('https://x/en.jpg');  // AA: 画像URL（英語版優先）
       expect(row[27]).toBe('https://scryfall.com/x'); // AB: Scryfall
-      expect(row[28]).toBe(1);                   // AC: CMC
+      expect(row[28]).toBe(rowIdx === 1 ? 1 : 0); // AC: CMC
     }
   });
 
@@ -233,7 +233,7 @@ describe('createFetchMtgCardDataJa', () => {
     const { deps, UrlFetchApp } = setup([row]);
     UrlFetchApp._addResponse(404, {});
     UrlFetchApp._addResponse(404, {});
-    UrlFetchApp._addResponse(200, { ...enExactResponse(), name: 'Sol Ring' });
+    UrlFetchApp._addResponse(200, { ...enExactResponse(), name: 'Sol Ring', cmc: 1 });
     const events = [];
     deps.LockService = { getScriptLock: () => ({
       waitLock() { events.push(UrlFetchApp._urls.length); row[col] = '変更'; },

@@ -1,6 +1,5 @@
 import process from 'node:process';
-import { URL } from 'node:url';
-import { validateId, validateRows, validateRepairs } from './schema.mjs';
+import { contentUrl, validateId, validateRows, validateRepairs } from './schema.mjs';
 
 const GAS_ERRORS = {
   invalid_json: '送信したJSONの形式が不正です',
@@ -14,6 +13,7 @@ const GAS_ERRORS = {
   invalid_input: '送信項目と対象の指定を確認してください',
   draft_changed: '下書きの対象が変わりました。再確認してください',
   lock_timeout: 'シートの更新ロックを取得できませんでした',
+  row_limit: '公開APIの3000行上限に達するため停止しました',
   operation_failed: '処理結果が不明です。再送せずシートを照合してください',
 };
 
@@ -22,7 +22,8 @@ function validateExpectedKeys(keys, videoId) {
     throw new Error('--expected-keys に重複のない対象キーを指定してください');
   }
   for (const key of keys) {
-    const match = typeof key === 'string' && /^([a-zA-Z0-9_-]+):([1-9]\d*)$/.exec(key);
+    // --all can include existing non-YouTube keys for special episodes.
+    const match = typeof key === 'string' && /^([\w][\w-]{0,63}|-[\w-]{10}):([1-9]\d*)$/.exec(key);
     if (!match || !Number.isSafeInteger(Number(match[2])) || (videoId && videoId !== match[1])) {
       throw new Error('--expected-keys は対象の動画ID:紹介順をカンマで区切って指定してください');
     }
@@ -35,14 +36,14 @@ function payloadFor(command, data, { confirm, dryRun, videoId, all, expectedKeys
     return { action: 'upsert_draft', rows: data.rows };
   }
   if (command === 'publish-draft') {
-    if (!confirm && !dryRun) throw new Error('公開には --confirm が必要です');
+    if (confirm !== true && dryRun !== true) throw new Error('公開には --confirm が必要です');
     if ((videoId !== undefined) === (all === true)) throw new Error('--video-id または --all のどちらか一方が必要です');
     if (videoId !== undefined) validateId(videoId);
     if (expectedKeys !== undefined) validateExpectedKeys(expectedKeys, videoId);
     return { action: 'publish_draft', approved: true, videoId, all, expectedKeys };
   }
   if (command === 'repair-cards') {
-    if (!confirm) throw new Error('修正にはドライランでも --confirm が必要です');
+    if (confirm !== true) throw new Error('修正にはドライランでも --confirm が必要です');
     const repairs = Array.isArray(data) ? data : data.repairs;
     validateRepairs(repairs);
     return { action: 'repair_cards', approved: true, repairs };
@@ -68,9 +69,48 @@ async function post(url, token, payload, fetchFn) {
   });
   // Apps Script ContentService returns a redirect to a single-use GET URL.
   if (response.status !== 302 && response.status !== 303) return response;
-  const location = new URL(response.headers.get('location'));
-  if (location.origin !== 'https://script.googleusercontent.com') throw new Error();
-  return fetchFn(location.href, { signal, redirect: 'error' });
+  const location = contentUrl(response.headers.get('location'));
+  if (location.includes(token) || location.includes(encodeURIComponent(token))) throw new Error('転送先が不正です');
+  return fetchFn(location, { method: 'GET', signal, redirect: 'error' });
+}
+
+function checkedResult(result, payload) {
+  const uncertain = () => { throw new Error('GAS の処理件数が不明です。再送せずシートを照合してください'); };
+  const count = key => {
+    const value = result?.[key];
+    if (!Number.isSafeInteger(value) || value < 0) uncertain();
+    return value;
+  };
+  const updated = count('updated');
+  if (payload.repairs) {
+    const keys = new Set(payload.repairs.map(item => item.videoId + ':' + item.order));
+    for (const name of ['notFound', 'conflicts']) {
+      if (!Array.isArray(result[name])) uncertain();
+      for (const item of result[name]) {
+        if (typeof item?.videoId !== 'string' || !['string', 'number'].includes(typeof item.order) ||
+            !keys.delete(item.videoId + ':' + item.order)) uncertain();
+      }
+    }
+    const skipped = result.skipped === undefined ? 0 : count('skipped');
+    if (updated + skipped !== keys.size) uncertain();
+    return { updated, ...(skipped ? { skipped } : {}), notFound: result.notFound.length, conflicts: result.conflicts.length };
+  }
+  const inserted = count('inserted');
+  const skipped = count('skipped');
+  const total = inserted + updated + skipped;
+  if (!Number.isSafeInteger(total)) uncertain();
+  if (payload.rows) {
+    if (total !== payload.rows.length || total !== count('total')) uncertain();
+    return { inserted, updated, skipped, total };
+  }
+  const ids = result.videoIds;
+  if ((payload.expectedKeys && total !== payload.expectedKeys.length) || !Array.isArray(ids) ||
+      new Set(ids).size !== ids.length || ids.length > inserted + updated ||
+      (inserted + updated > 0 && !ids.length) ||
+      ids.some(id => typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) ||
+        (payload.videoId && id !== payload.videoId) ||
+        (payload.expectedKeys && !payload.expectedKeys.some(key => key.startsWith(id + ':'))))) uncertain();
+  return { inserted, updated, skipped };
 }
 
 export async function send(command, data, options, { env = process.env, fetchFn = fetch } = {}) {
@@ -79,9 +119,13 @@ export async function send(command, data, options, { env = process.env, fetchFn 
   if (options.dryRun) return { dryRun: true, ...summary };
   const url = env.OTAKU_GAS_WEBHOOK_URL;
   const token = env.OTAKU_GAS_TOKEN;
-  if (!url?.trim() || !token?.trim()) throw new Error('OTAKU_GAS_WEBHOOK_URL と OTAKU_GAS_TOKEN を設定してください');
+  if (typeof url !== 'string' || typeof token !== 'string' || !url.trim() || !token.trim()) throw new Error('OTAKU_GAS_WEBHOOK_URL と OTAKU_GAS_TOKEN を設定してください');
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(url)) {
     throw new Error('GAS 送信先は https://script.google.com/macros/s/デプロイID/exec に限定されます');
+  }
+  if (token.length < 32 || token.length > 256 || /[\s\p{Cc}]/u.test(token)) throw new Error('認証トークンは空白なしの32〜256文字で設定してください');
+  if (url.includes(token) || JSON.stringify(payload).includes(JSON.stringify(token).slice(1, -1))) {
+    throw new Error('認証情報と一致する送信項目があります');
   }
   let response, json;
   try {
@@ -90,19 +134,16 @@ export async function send(command, data, options, { env = process.env, fetchFn 
   } catch {
     throw new Error('GAS の送信結果が不明です。再送せずシートを照合してください');
   }
-  if (!response.ok || json?.ok !== true) {
+  if (response.ok !== true || response.status !== 200) {
+    throw new Error('GAS の応答を確認できません。再送せずシートを照合してください');
+  }
+  if (json?.ok !== true) {
     const code = json?.error;
-    if (typeof code === 'string' && Object.hasOwn(GAS_ERRORS, code)) {
+    if (json?.ok === false && typeof code === 'string' && Object.hasOwn(GAS_ERRORS, code)) {
       throw new Error(GAS_ERRORS[code] + ' (' + code + ')');
     }
     throw new Error('GAS の成功を確認できません（HTTP ' + response.status + '）。再送せずシートを照合してください');
   }
-  const result = {};
-  for (const key of ['inserted', 'updated', 'skipped', 'total']) {
-    if (Number.isInteger(json.result?.[key])) result[key] = json.result[key];
-  }
-  for (const key of ['notFound', 'conflicts']) {
-    if (Array.isArray(json.result?.[key])) result[key] = json.result[key].length;
-  }
+  const result = checkedResult(json.result, payload);
   return { ok: true, ...summary, result };
 }

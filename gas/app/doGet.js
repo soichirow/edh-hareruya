@@ -1,54 +1,56 @@
 const DB_SHEET_NAME = 'データベース';
 const LOG_SHEET_NAME = 'アクセスログ';
 
-/**
- * JSON APIエンドポイント
- * GitHub Pagesから ?format=json&limit=3000 で呼ばれる
- * アクセスログをスプレッドシートに記録
- */
+// Never expose an extra column or a raw exception through the anonymous API.
 function doGet(e) {
-  logAccess_();
-  const limit = (e && e.parameter && e.parameter.limit) || 3000;
-  const json = fetchDatabaseJson(limit);
-  return ContentService
-    .createTextOutput(json)
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-/**
- * アクセス数を1日1行に集計して記録する。
- * 匿名のGETごとに行を足すとシートが際限なく増えるので、行数は日数までに抑える。
- */
-function logAccess_() {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    let sheet = ss.getSheetByName(LOG_SHEET_NAME);
-    if (!sheet) {
-      sheet = ss.insertSheet(LOG_SHEET_NAME);
-      sheet.appendRow(['日時']);
-    }
-    // シートが日付に自動変換しないよう、接尾辞付きの文字列をキーにする。
-    const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-    const today = new Date(Date.now() + JST_OFFSET_MS).toISOString().slice(0, 10) + ' JST';
-    const lastRow = sheet.getLastRow();
-    if (lastRow > 1 && sheet.getRange(lastRow, 1).getValue() === today) {
-      const count = sheet.getRange(lastRow, 2);
-      count.setValue(Number(count.getValue()) + 1);
-    } else {
-      sheet.appendRow([today, 1]);
-    }
-  } catch (err) {
-    console.log('logAccess_ error: ' + err);
+    const json = fetchDatabaseJson(e?.parameter?.limit ?? 3000);
+    logAccess_();
+    return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+  } catch (error) {
+    const code = error instanceof DraftError_ ? error.code : 'operation_failed';
+    return draftJson_({ ok: false, error: code });
   }
 }
 
-/** シート→JSON文字列 */
-function fetchDatabaseJson(limit) {
-  const max = Math.max(1, Math.min(Number(limit || 1000), 3000));
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const [headers, ...values] = ss.getSheetByName(DB_SHEET_NAME).getDataRange().getValues();
-  const rows = values.slice(0, max).map(row =>
-    Object.fromEntries(headers.map((header, i) => [header, row[i]]))
-  );
-  return JSON.stringify(rows);
+// Count at most one row per JST day. A busy writer takes priority over analytics.
+function logAccess_() {
+  try {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(50)) return;
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      let sheet = ss.getSheetByName(LOG_SHEET_NAME);
+      if (!sheet) {
+        sheet = ss.insertSheet(LOG_SHEET_NAME);
+        sheet.appendRow(['日時', '件数']);
+      }
+      const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) + ' JST';
+      const lastRow = sheet.getLastRow();
+      if (lastRow > 1 && sheet.getRange(lastRow, 1).getValue() === today) {
+        const count = sheet.getRange(lastRow, 2);
+        const value = Number(count.getValue());
+        if (Number.isSafeInteger(value) && value >= 0) count.setValue(value + 1);
+      } else {
+        sheet.appendRow([today, 1]);
+      }
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
+  } catch {
+    console.log('logAccess_ failed');
+  }
+}
+
+function fetchDatabaseJson(limit = 1000) {
+  if (!['number', 'string'].includes(typeof limit) || !/^-?\d+$/.test(String(limit)) ||
+      !Number.isSafeInteger(Number(limit))) throw new DraftError_('invalid_input');
+  const max = Math.max(1, Math.min(Number(limit), 3000));
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DB_SHEET_NAME);
+  checkHeaders_(sheet, DB_HEADERS);
+  const count = Math.min(sheet.getLastRow() - 1, max);
+  if (count < 1) return '[]';
+  const values = sheet.getRange(2, 1, count, DB_HEADERS.length).getValues();
+  return JSON.stringify(values.map(row => Object.fromEntries(DB_HEADERS.map((header, i) => [header, row[i]]))));
 }

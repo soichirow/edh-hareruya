@@ -1,4 +1,6 @@
 import process from 'node:process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { contentUrl, HEADERS, httpsUrl, validateId } from './schema.mjs';
 
 export const FEED = 'https://www.youtube.com/feeds/videos.xml?channel_id=UC1l7GtlvAmCOXRlxjImbWvw';
 const API = 'https://script.google.com/macros/s/AKfycbyB4dhlTnD6qjbiEszJ4r75hTHpKUSQ1Mxcqjy0mTZARxMMyzMwkAi5RkmAScV003dY8Q/exec?format=json&limit=3000';
@@ -9,6 +11,7 @@ export function jst(date) {
 }
 
 export function videoFields(title, id, date) {
+  validateId(id);
   const episode = title.normalize('NFKC').match(/オタクカード(?:紹介)?\s*(\d+)/);
   return {
     title,
@@ -21,17 +24,27 @@ export function videoFields(title, id, date) {
 
 function xmlText(value) {
   const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-  return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|&(amp|lt|gt|quot|apos|#x[\da-fA-F]+|#\d+);/g,
-    (_, literal, key) => literal ?? entities[key] ?? String.fromCodePoint(Number(key.slice(1).replace(/^x/, '0x'))));
+  return value.replace(/&(amp|lt|gt|quot|apos|#x[\da-fA-F]+|#\d+);/g,
+    (_, key) => entities[key] ?? String.fromCodePoint(Number(key.slice(1).replace(/^x/, '0x'))));
 }
 
 export function parseFeed(xml) {
-  if (!/<feed\b/.test(xml) || !xml.includes('</feed>')) throw new Error('YouTube RSS の形式が不正です');
+  if (typeof xml !== 'string' || xml.length > 5000000) throw new Error('YouTube RSS の形式が不正です');
+  // Do not interpret example markup in comments or CDATA as an actual entry.
+  const source = xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, text) =>
+    (text ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
+  if (!/^\s*(?:<\?xml[^<>]*\?>\s*)?<feed\b[^<>]*>[\s\S]*<\/feed>\s*$/.test(source) ||
+      /<!|<[^<>]*</.test(source)) throw new Error('YouTube RSS の形式が不正です');
   const videos = new Map();
-  const entries = xml.split(/<entry\b[^>]*>/).slice(1);
-  for (const entry of entries) {
-    if (!entry.includes('</entry>')) throw new Error('YouTube RSS が途中で切れています');
-    const title = xmlText(entry.match(/<title\b[^>]*>([\s\S]*?)<\/title>/)?.[1]?.trim() ?? '');
+  const entries = source.split(/<entry\b[^>]*>/);
+  if (entries.shift().includes('</entry>')) throw new Error('YouTube RSS の形式が不正です');
+  for (const part of entries) {
+    const [entry, tail, extra] = part.split('</entry>');
+    if (tail === undefined || extra !== undefined) throw new Error('YouTube RSS が途中で切れています');
+    const rawTitle = entry.match(/<title\b[^>]*>([\s\S]*?)<\/title>/)?.[1]?.trim();
+    if (!rawTitle) throw new Error('YouTube RSS のタイトルが不正です');
+    const title = xmlText(rawTitle);
+    if (/<yt:liveBroadcastContent>\s*(?:live|upcoming)\s*<|<yt:privacyStatus>\s*(?:private|unlisted)\s*</.test(entry)) continue;
     if (!title.includes('オタクカード')) continue;
     const id = entry.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1].trim();
     const date = new Date(entry.match(/<published>([^<]+)<\/published>/)?.[1]);
@@ -72,11 +85,43 @@ export function compareVideos(videos, rows) {
   return { newVideos: videos.filter(video => !groups.has(video.id)), unenteredVideos, incompleteRows };
 }
 
-export async function check(fetchFn = fetch, api = process.env.OTAKU_API_URL || API) {
-  const feed = await fetchFn(FEED, { signal: globalThis.AbortSignal.timeout(30000) });
-  if (!feed.ok) throw new Error('YouTube RSS HTTP ' + feed.status);
-  const videos = parseFeed(await feed.text());
-  const database = await fetchFn(api, { signal: globalThis.AbortSignal.timeout(30000) });
-  if (!database.ok) throw new Error('公開API HTTP ' + database.status);
-  return compareVideos(videos, await database.json());
+async function fetchFeed(fetchFn, wait) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let response;
+    try {
+      response = await fetchFn(FEED, { redirect: 'error', signal: globalThis.AbortSignal.timeout(30000) });
+      if (response.ok) return await response.text();
+    } catch {
+      if (attempt === 2) throw new Error('YouTube RSS の取得に失敗しました');
+    }
+    if (response && !response.ok && (attempt === 2 || response.status < 500)) {
+      throw new Error('YouTube RSS HTTP ' + (Number.isInteger(response.status) ? response.status : 'error'));
+    }
+    await wait(250 * 2 ** attempt);
+  }
+}
+
+export async function check(fetchFn = fetch, api = process.env.OTAKU_API_URL || API, wait = sleep) {
+  const target = httpsUrl(api);
+  const videos = parseFeed(await fetchFeed(fetchFn, wait));
+  // GAS records GET access. Never send a second request on an ambiguous result.
+  const signal = globalThis.AbortSignal.timeout(30000);
+  let rows;
+  try {
+    let database = await fetchFn(api, { signal, redirect: 'manual' });
+    if ([302, 303].includes(database.status) && target.origin === 'https://script.google.com') {
+      database = await fetchFn(contentUrl(database.headers.get('location')), { signal, redirect: 'error' });
+    }
+    if (!database.ok) throw new Error();
+    rows = await database.json();
+  } catch {
+    throw new Error('公開APIの取得に失敗しました。応答と取得範囲を確認してください');
+  }
+  if (Array.isArray(rows) && rows.length >= 3000) throw new Error('公開APIが3000行上限に達したため全件の判定ができません');
+  if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' ||
+      Object.keys(row).length !== HEADERS.length || HEADERS.some(key => !Object.hasOwn(row, key)) ||
+      Object.values(row).some(value => value !== null && !['string', 'boolean', 'number'].includes(typeof value)))) {
+    throw new Error('公開APIの29列を確認してください');
+  }
+  return compareVideos(videos, rows);
 }

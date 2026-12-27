@@ -20,19 +20,23 @@ function fetchMtgCardDataJa() {
   const MAX_CONSECUTIVE_FAILURES = 3;
 
   const summary = { processed: 0, succeeded: 0, skipped: 0, failed: 0, aborted: null };
-  const start = Date.now();
+  const deadline = Date.now() + TIME_BUDGET_MS;
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName('データベース');
+  checkHeaders_(sheet, DB_HEADERS);
+  checkCapacity_(sheet);
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return summary;
 
-  const sourceRows = sheet.getRange(2, 12, lastRow - 1, 18).getValues();
+  const sourceRows = sheet.getRange(2, 1, lastRow - 1, DB_HEADERS.length).getValues();
 
   const fetchOptions = {
+    deadline,
     muteHttpExceptions: true,
+    followRedirects: false,
     headers: {
-      'User-Agent': 'MtgSheetFetcher/1.0 (contact: sowatanabe@bushiroad-gp.com)',
+      'User-Agent': 'MtgSheetFetcher/1.0 (https://commander-hareruya.so1ro.com/)',
       'Accept': 'application/json',
     },
   };
@@ -41,14 +45,15 @@ function fetchMtgCardDataJa() {
 
   for (let i = 0; i < sourceRows.length; i++) {
     // 時間予算ガード: 5分超過で中断（GASの6分実行制限到達前に安全に止める）
-    if (Date.now() - start > TIME_BUDGET_MS) {
+    if (Date.now() >= deadline) {
       summary.aborted = 'time-budget';
       console.log('時間予算（5分）を超過したため中断します。再実行すれば続きから処理されます。');
       break;
     }
 
     const row = i + 2;
-    const cardNameRaw = (sourceRows[i][0] || '').toString().trim();
+    const source = sourceRows[i];
+    const cardNameRaw = String(source[11] ?? '').trim();
     if (!cardNameRaw) {
       summary.skipped++;
       continue;
@@ -56,21 +61,22 @@ function fetchMtgCardDataJa() {
 
     // 紹介カード名と取得済みの日英名が一致する行だけスキップする。
     const normalizedName = cardNameRaw.toLowerCase();
-    const already = sourceRows[i].slice(6, 8).some(function(name) {
+    const already = source.slice(17, 19).some(function(name) {
       return name && name.toString().trim().toLowerCase() === normalizedName;
     });
-    const image = String(sourceRows[i][15] ?? '').trim();
-    const cmcValue = String(sourceRows[i][17] ?? '').trim();
+    const image = String(source[26] ?? '').trim();
+    const cmcValue = String(source[28] ?? '').trim();
     if (already && image && cmcValue) {
       summary.skipped++;
       continue;
     }
 
     summary.processed++;
+    let writeStarted = false;
     try {
-      const currentJa = String(sourceRows[i][6] || '').trim();
+      const currentJa = String(source[17] || '').trim();
       const englishHint = !currentJa || currentJa.toLowerCase() === normalizedName
-        ? String(sourceRows[i][7] || '').trim() : '';
+        ? String(source[18] || '').trim() : '';
       let card;
       let usedHint = false;
       try {
@@ -80,6 +86,7 @@ function fetchMtgCardDataJa() {
         card = findCardPreferEnOrExact_(englishHint, fetchOptions);
         usedHint = true;
       }
+      checkPrinting_(card, usedHint ? englishHint : cardNameRaw);
       const imageCard = usedHint ? card : findImageCardPreferEn(card, fetchOptions);
       const nameJa = usedHint ? cardNameRaw : card.printed_name || '';
       const nameEn = card.name || '';
@@ -97,16 +104,28 @@ function fetchMtgCardDataJa() {
       const scryfallUri = card.scryfall_uri || '';
       const cmc = (card.cmc !== null && card.cmc !== undefined) ? card.cmc : '';
 
-      // API待機中に行が追加・移動された場合、別カードの行へ書き込まない。
+      const fields = [
+        nameJa, nameEn, manaCost, typeLine, oracleText,
+        power, toughness, colors, colorIdentity, imageUri, scryfallUri, cmc,
+      ];
+      if (!nameEn || !imageUri || !Number.isFinite(cmc) || cmc < 0 ||
+          fields.slice(0, 11).some(value => typeof value !== 'string')) throw new Error('invalid_card');
+      const values = sheetValues_(fields, 17);
+
+      // Compare the full source and destination under the lock. A different video
+      // can have the same card name, and a concurrent run can finish the same row.
+      checkBudget_(deadline);
       const written = withDraftLock_(() => {
-        const current = sheet.getRange(row, 12, 1, 8).getValues()[0];
-        if (String(current[0] || '').trim() !== cardNameRaw) return false;
-        if (usedHint && (String(current[6] || '').trim() !== currentJa ||
-            String(current[7] || '').trim() !== englishHint)) return false;
-        sheet.getRange(row, 18, 1, 12).setValues([[
-          nameJa, nameEn, manaCost, typeLine, oracleText,
-          power, toughness, colors, colorIdentity, imageUri, scryfallUri, cmc
-        ]]);
+        checkBudget_(deadline);
+        if (sheet.getLastRow() !== lastRow || sheet.getLastColumn() !== DB_HEADERS.length ||
+            sheet.getRange(1, 1, 1, DB_HEADERS.length).getValues()[0].some((v, j) => v !== DB_HEADERS[j])) return false;
+        const current = sheet.getRange(row, 1, 1, DB_HEADERS.length).getValues()[0];
+        if (JSON.stringify(current) !== JSON.stringify(source)) return false;
+        const target = sheet.getRange(row, 18, 1, fields.length);
+        if (target.getFormulas()[0].some(Boolean)) return false;
+        checkBudget_(deadline);
+        writeStarted = true;
+        target.setValues([values]);
         return true;
       });
       if (!written) {
@@ -117,20 +136,35 @@ function fetchMtgCardDataJa() {
 
       summary.succeeded++;
       consecutiveFailures = 0;
-      Utilities.sleep(150);
+      if (Date.now() + 150 < deadline) Utilities.sleep(150);
+      else { summary.aborted = 'time-budget'; break; }
 
     } catch (e) {
-      console.error('カード取得失敗: ' + cardNameRaw + ' - ' + (e && e.message ? e.message : e));
+      if (writeStarted) {
+        summary.aborted = 'write-unknown';
+        console.error('書き込み結果を確認できません。再実行せず照合してください。');
+        break;
+      }
+      if (e?.code === 'time-budget' || e?.code === 'lock_timeout') {
+        summary.aborted = e.code;
+        break;
+      }
+      if (e?.status === 429) {
+        summary.failed++;
+        summary.aborted = 'rate-limited';
+        break;
+      }
+      console.error('カード取得失敗（行 ' + row + '）');
       summary.failed++;
       consecutiveFailures++;
-      Utilities.sleep(1000);
-
       // 連続失敗ブレーカー: 3カード連続失敗で中断（レート制限・障害時のカスケード防止）
       if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
         summary.aborted = 'consecutive-failures';
         console.error('3カード連続で失敗したため中断します。時間をおいて再実行してください（処理済み行はスキップされます）。');
         break;
       }
+      if (Date.now() + 1000 >= deadline) { summary.aborted = 'time-budget'; break; }
+      Utilities.sleep(1000);
     }
   }
 
@@ -162,8 +196,12 @@ function findCardPreferJa(cardName, fetchOptions) {
     if (error.status !== 404) throw error;
   }
 
-  if (ja && ja.object === 'list' && Array.isArray(ja.data) && ja.data.length > 0) {
-    return ja.data[0];
+  if (ja !== undefined) {
+    if (ja?.object !== 'list' || !Array.isArray(ja.data)) throw new Error('invalid_list');
+    if (ja.data.length) {
+      if (ja.data[0]?.object !== 'card') throw new Error('invalid_card');
+      return ja.data[0];
+    }
   }
 
   const urlFuzzy = 'https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(cardName);
@@ -171,8 +209,7 @@ function findCardPreferJa(cardName, fetchOptions) {
 
   if (fuzzy && fuzzy.object === 'card') return fuzzy;
 
-  const detail = (ja && ja.details) ? ja.details : (fuzzy && fuzzy.details) ? fuzzy.details : 'not found';
-  throw Object.assign(new Error(detail), { status: 404 });
+  throw new Error('invalid_card');
 }
 
 function findCardPreferEnOrExact_(nameEn, fetchOptions) {
@@ -182,55 +219,73 @@ function findCardPreferEnOrExact_(nameEn, fetchOptions) {
   return card;
 }
 
-/**
- * JSON取得（リトライ付き、指数バックオフ）
- * @param {string} url - リクエストURL
- * @param {Object} fetchOptions - UrlFetchAppのオプション
- * @param {number} [maxRetries=5] - 最大リトライ回数
- * @return {Object} パース済みJSON
- */
-function fetchJsonWithRetry_(url, fetchOptions, maxRetries) {
-  const retries = (maxRetries === null || maxRetries === undefined) ? 5 : maxRetries;
+function checkPrinting_(card, requestedName) {
+  const faces = card.card_faces ?? [];
+  const invalid = () => { throw new Error('Scryfall のカード項目が不正です'); };
+  if (!Array.isArray(faces)) invalid();
+  for (const face of [card, ...faces]) {
+    if (!face || typeof face !== 'object' || Array.isArray(face)) invalid();
+    for (const key of ['name', 'printed_name', 'mana_cost', 'type_line', 'printed_type_line',
+      'oracle_text', 'printed_text', 'power', 'toughness', 'scryfall_uri']) {
+      if (face[key] !== null && face[key] !== undefined && typeof face[key] !== 'string') invalid();
+    }
+    for (const colors of [face.colors, face.color_identity]) {
+      if (colors !== null && colors !== undefined && (!Array.isArray(colors) ||
+          colors.some(c => typeof c !== 'string' || !/^[WUBRG]$/.test(c)))) invalid();
+    }
+    if (face.image_uris?.normal !== null && face.image_uris?.normal !== undefined && typeof face.image_uris.normal !== 'string') invalid();
+  }
+  const normalize = name => name?.normalize('NFKC').trim().toLowerCase();
+  const wanted = normalize(requestedName);
+  if (!card.name?.trim() || ![card, ...faces].some(face =>
+    [face.name, face.printed_name].some(name => normalize(name) === wanted))) invalid();
+}
 
+function checkBudget_(deadline, wait = 0) {
+  if (Date.now() + wait >= deadline) throw new DraftError_('time-budget');
+}
+
+function retryDelay_(response, attempt) {
+  const headers = response.getAllHeaders?.() || {};
+  const key = Object.keys(headers).find(name => name.toLowerCase() === 'retry-after');
+  const raw = String(headers[key] ?? '').trim();
+  let delay;
+  if (/^\d+$/.test(raw)) delay = Number(raw) * 1000;
+  else if (/GMT$/i.test(raw)) delay = Date.parse(raw) - Date.now();
+  if (delay > 60000) throw Object.assign(new Error('rate limited'), { status: 429 });
+  return delay >= 0 ? Math.max(150, delay) : Math.min(30000, 1000 * 2 ** attempt);
+}
+
+function fetchJsonWithRetry_(url, fetchOptions = {}, maxRetries = 5) {
+  const { deadline = Infinity, ...options } = fetchOptions;
+  const retries = maxRetries ?? 5;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    checkBudget_(deadline);
     let res;
     try {
-      res = UrlFetchApp.fetch(url, fetchOptions);
-    } catch (e) {
-      if (attempt < retries) {
-        Utilities.sleep(Math.min(8000, 500 * Math.pow(2, attempt)));
-        continue;
+      res = UrlFetchApp.fetch(url, options);
+    } catch {
+      if (attempt === retries) throw new Error('network_error');
+    }
+    checkBudget_(deadline);
+    const code = res?.getResponseCode();
+    if (code >= 200 && code < 300) {
+      try {
+        const result = JSON.parse(res.getContentText());
+        if (result && typeof result === 'object' && !Array.isArray(result)) return result;
+      } catch {
+        // Never include a response body in an exception.
       }
-      throw e;
+      throw new Error('invalid_json');
     }
-
-    const code = res.getResponseCode();
-    const text = res.getContentText();
-
-    if (code >= 200 && code < 300) return JSON.parse(text);
-
-    if (code === 429 && attempt < retries) {
-      const headers = typeof res.getAllHeaders === 'function' ? (res.getAllHeaders() || {}) : {};
-      const retryAfter = headers['Retry-After'] !== undefined ? headers['Retry-After'] : headers['retry-after'];
-      const seconds = Number(retryAfter);
-      const waitMs = retryAfter !== undefined && isFinite(seconds) && seconds >= 0
-        ? Math.min(60000, seconds * 1000)
-        : Math.min(30000, 1000 * Math.pow(2, attempt));
-      Utilities.sleep(waitMs);
-      continue;
+    if (attempt >= retries || (res && code !== 429 && !(code >= 500 && code < 600))) {
+      const msg = code === 404 ? 'not found' : code === 429 ? 'rate limited' : 'Scryfall HTTP error';
+      throw Object.assign(new Error(msg), { status: code });
     }
-
-    if (code >= 500 && attempt < retries) {
-      Utilities.sleep(Math.min(8000, 500 * Math.pow(2, attempt)));
-      continue;
-    }
-
-    let payload;
-    try { payload = JSON.parse(text); } catch (_e) { payload = { details: text }; }
-    const msg = payload && payload.details ? payload.details : 'HTTP ' + code;
-    throw Object.assign(new Error(msg), { status: code });
+    const wait = code === 429 ? retryDelay_(res, attempt) : Math.min(8000, 500 * 2 ** attempt);
+    checkBudget_(deadline, wait);
+    Utilities.sleep(wait);
   }
-
   throw new Error('retry exceeded');
 }
 
@@ -267,9 +322,10 @@ function findImageCardPreferEn(card, fetchOptions) {
   if (name) {
     try {
       const en = findCardPreferEnOrExact_(name, fetchOptions);
-      if (en.lang !== 'ja' && getImageNormal(en)) return en;
+      if (en.lang === 'en' && en.name === name && typeof getImageNormal(en) === 'string' && getImageNormal(en)) return en;
     } catch (e) {
-      console.error('English image lookup fallback: ' + name + ' - ' + (e && e.message ? e.message : e));
+      if (e?.code === 'time-budget' || e?.status === 429) throw e;
+      console.error('英語画像の取得に失敗しました');
     }
   }
   return card || {};

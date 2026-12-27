@@ -1,20 +1,44 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { rename, writeFile } from 'node:fs/promises';
+import { checkPrepared, complete, fileInfo, guardOutputs, markIncomplete, readJson, withWorkspace } from './local-files.mjs';
 import { join } from 'node:path';
 import { createLookup } from './scryfall.mjs';
-import { draftRow, repairItem, validateRows, validateRepairs } from './schema.mjs';
+import { draftRow, repairItem, validateId, validateRows, validateRepairs } from './schema.mjs';
 import { jst } from './rss.mjs';
 
-function tableRow(values) {
+function tableRow(values, links = []) {
   const cells = values.map(v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-    .replaceAll('|', '&#124;').replace(/\r?\n/g, '<br>'));
-  return '| ' + cells.join(' | ') + ' |';
+    .replaceAll('[', '&#91;').replaceAll(']', '&#93;').replaceAll('\\', '&#92;')
+    .replaceAll('|', '&#124;').replace(/\r\n?|\n/g, '<br>'));
+  return '| ' + cells.concat(links).join(' | ') + ' |';
 }
 
 function link(label, url) {
-  return /^https:\/\/[^\s<>]+$/.test(url) ? '[' + label + '](' + url.replaceAll('(', '%28').replaceAll(')', '%29') + ')' : '';
+  return /^https:\/\/[^\s<>]+$/.test(url) ? '[' + label + '](' + url.replaceAll('|', '%7C').replaceAll('(', '%28').replaceAll(')', '%29') + ')' : '';
 }
 
 export async function enrich(input, out, lookup = createLookup()) {
+  return withWorkspace(out, async (dir, stage) => {
+    await checkPrepared(dir);
+    const files = ['repairs.json', 'report.md', 'enriched.json'];
+    await markIncomplete(dir, 'enrich');
+    const verify = await guardOutputs(dir, files);
+    const data = typeof input === 'function' ? await input() : input;
+    if (data?.cards?.length) {
+      validateId(data.video?.videoId);
+      const meta = join(dir, 'meta.json');
+      if (await fileInfo(meta) && (await readJson(meta)).videoId !== data.video.videoId) {
+        throw new Error('素材と照合対象の動画IDが一致しません');
+      }
+    }
+    const result = await buildArtifacts(data, stage, lookup);
+    await verify();
+    for (const file of files) await rename(join(stage, file), join(dir, file));
+    await complete(dir, 'enrich');
+    return { out, ...result };
+  });
+}
+
+async function buildArtifacts(input, dir, lookup) {
   const { video, cards = [], repairs: changes = [] } = input;
   if (!Array.isArray(cards) || !Array.isArray(changes) || !(cards.length + changes.length)) {
     throw new Error('cards または repairs の配列が必要です');
@@ -56,17 +80,16 @@ export async function enrich(input, out, lookup = createLookup()) {
         if (!notes.length) notes.push('R〜ACのみ');
         notes.unshift('修正前のL列＝' + repairs.at(-1).expectedCardName);
       }
-      details.push(tableRow([source.videoId, item.order, notes.join('、') || 'R〜ACのみ',
+      details.push(tableRow([source.videoId, item.order, notes.join('、') || 'R〜ACのみ'], [
         link('詳細', fields.Scryfall), link('画像', fields.画像URL)]));
     }
     report.push('', '| 動画ID | 順 | J〜Qの書き込み内容 | Scryfall | 画像 |', '|---|---:|---|---|---|', ...details);
   }
   if (rows.length) validateRows(rows);
   if (repairs.length) validateRepairs(repairs);
-  await mkdir(out, { recursive: true });
-  const save = (name, data) => writeFile(join(out, name), JSON.stringify(data, null, 2) + '\n');
+  const save = (name, data) => writeFile(join(dir, name), JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
   await save('repairs.json', repairs);
-  await writeFile(join(out, 'report.md'), report.join('\n') + '\n');
+  await writeFile(join(dir, 'report.md'), report.join('\n') + '\n', { mode: 0o600 });
   await save('enriched.json', { rows, repairs });
-  return { out, rows: rows.length, repairs: repairs.length };
+  return { rows: rows.length, repairs: repairs.length };
 }

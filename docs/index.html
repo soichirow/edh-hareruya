@@ -35,7 +35,7 @@
   }
   </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>☀️</text></svg>">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
   <style>
     :root {
       --hr-orange: #E8740C;
@@ -150,7 +150,7 @@
           </div>
         </div>
         <div class="d-flex align-items-center gap-2 align-self-end align-self-md-auto">
-          <a href="https://9cards.so1ro.com/" class="btn btn-sm btn-outline-light" style="font-size:0.7rem;" target="_blank" rel="noopener" id="nineCardsLink">My 9 Cards</a>
+          <a href="https://9cards.so1ro.com/" class="btn btn-sm btn-outline-light" style="font-size:0.7rem;" target="_blank" rel="noopener noreferrer" id="nineCardsLink">My 9 Cards</a>
           <button id="langToggle" class="btn btn-sm text-white" style="font-size:0.85rem;">EN</button>
           <button id="themeToggle" class="btn btn-sm text-white" aria-label="テーマ切替">🌙</button>
         </div>
@@ -292,11 +292,11 @@
       <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
           <span id="footerContact">連絡先：そういちろう</span>
-          <a href="https://so1ro.com/" target="_blank" rel="noopener">公開ツール一覧</a> /
-          <a href="https://pearon.so1ro.com/" target="_blank" rel="noopener">ペアロン</a> /
-          <a href="https://x.com/black777cat" target="_blank" rel="noopener">X</a> /
-          <a href="https://bsky.app/profile/black777cat.bsky.social" target="_blank" rel="noopener">Bluesky</a> /
-          <a href="https://www.amazon.co.jp/hz/wishlist/ls/1Z0X9ZM1D65A7?ref_=wl_share" target="_blank" rel="noopener" id="footerGift">ギフトを贈る</a>
+          <a href="https://so1ro.com/" target="_blank" rel="noopener noreferrer">公開ツール一覧</a> /
+          <a href="https://pearon.so1ro.com/" target="_blank" rel="noopener noreferrer">ペアロン</a> /
+          <a href="https://x.com/black777cat" target="_blank" rel="noopener noreferrer">X</a> /
+          <a href="https://bsky.app/profile/black777cat.bsky.social" target="_blank" rel="noopener noreferrer">Bluesky</a> /
+          <a href="https://www.amazon.co.jp/hz/wishlist/ls/1Z0X9ZM1D65A7?ref_=wl_share" target="_blank" rel="noopener noreferrer" id="footerGift">ギフトを贈る</a>
         </div>
         <button class="btn btn-sm btn-outline-light" id="cacheClearBtn" style="font-size:0.65rem;" title="キャッシュクリア">🗑 <span id="cacheClearLabel">キャッシュクリア</span></button>
       </div>
@@ -305,10 +305,10 @@
         ウィザーズ社の認可/許諾は得ていません。
         題材の一部に、ウィザーズ・オブ・ザ・コースト社の財産を含んでいます。
         &copy; Wizards of the Coast LLC.
-        <a href="https://company.wizards.com/ja/legal/fancontentpolicy" target="_blank" rel="noopener" id="footerPolicy">ポリシー</a>
+        <a href="https://company.wizards.com/ja/legal/fancontentpolicy" target="_blank" rel="noopener noreferrer" id="footerPolicy">ポリシー</a>
       </p>
       <p class="mb-0" style="font-size:10px; opacity:0.6;">
-        Card data &amp; images provided by <a href="https://scryfall.com/" target="_blank" rel="noopener">Scryfall API</a>.
+        Card data &amp; images provided by <a href="https://scryfall.com/" target="_blank" rel="noopener noreferrer">Scryfall API</a>.
         Scryfall is not affiliated with this site.
       </p>
       <p class="mb-0 mt-1" style="font-size:10px; opacity:0.8;">
@@ -320,21 +320,23 @@
 
   <aside class="analytics-consent p-3" id="analyticsConsent" role="dialog" aria-labelledby="analyticsConsentTitle" hidden>
     <p class="fw-bold mb-1" id="analyticsConsentTitle">アクセス解析について</p>
-    <p class="small mb-2"><span id="analyticsConsentText">利用状況の改善のため Google Analytics を使用します。同意するまでデータは送信しません。</span> <a href="https://policies.google.com/privacy" target="_blank" rel="noopener" id="analyticsPrivacy">Google プライバシー ポリシー</a></p>
+    <p class="small mb-2"><span id="analyticsConsentText">利用状況の改善のため Google Analytics を使用します。同意するまでデータは送信しません。</span> <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" id="analyticsPrivacy">Google プライバシー ポリシー</a></p>
     <div class="d-flex gap-2 justify-content-end">
       <button type="button" class="btn btn-sm btn-outline-secondary" id="analyticsDecline">同意しない</button>
       <button type="button" class="btn btn-sm btn-primary" id="analyticsAccept">同意する</button>
     </div>
   </aside>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <template id="storeIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></template>
+  <template id="skeleton"><div class="card h-100"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text skeleton-text-short"></div></div></template>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module">
     import {
       KEY_IMG, KEY_JA, KEY_EN, KEY_EPISODE,
       KEY_YT, KEY_SCRY, KEY_THEME, KEY_COMM,
       getTitle as getCardTitle, getPresenterRaw, ciSet, getCmc, buildSearchText,
-      filterCards, sortCards,
-    } from './card-utils.js?v=rules-text-search';
+      filterCards, sortCards, cardUrl, isCardData, safeStorage,
+    } from './card-utils.js?v=checked-links-1';
 
     // ===== 定数 =====
     const API_URL = 'https://script.google.com/macros/s/AKfycbyB4dhlTnD6qjbiEszJ4r75hTHpKUSQ1Mxcqjy0mTZARxMMyzMwkAi5RkmAScV003dY8Q/exec?format=json&limit=3000';
@@ -344,11 +346,11 @@
     const THEME_KEY = 'edh-theme';
     const ANALYTICS_CONSENT_KEY = 'edh-analytics-consent';
     const GA_MEASUREMENT_ID = 'G-0VL077X91B';
-    const STORE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>';
+    const storage = safeStorage();
 
     function setStoreIcon(link) {
       link.className = 'store-link';
-      link.innerHTML = STORE_ICON;
+      link.replaceChildren(document.getElementById('storeIcon').content.cloneNode(true));
       link.title = 'Hareruya';
       link.setAttribute('aria-label', lang === 'en' ? 'Search on Hareruya' : '晴れる屋で検索');
     }
@@ -431,7 +433,8 @@
       }
     };
 
-    let lang = localStorage.getItem(LANG_KEY) || new URLSearchParams(location.search).get('lang') || 'ja';
+    let lang = [storage.get(LANG_KEY), new URLSearchParams(location.search).get('lang')]
+      .find(value => value === 'en' || value === 'ja') || 'ja';
     function t() { return I18N[lang] || I18N.ja; }
 
     function applyLang() {
@@ -478,30 +481,30 @@
     }
 
     // ===== ダークモード =====
-    const savedTheme = localStorage.getItem(THEME_KEY) || 'light';
+    const savedTheme = storage.get(THEME_KEY) === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-bs-theme', savedTheme);
     document.getElementById('themeToggle').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
     document.getElementById('themeToggle').addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-bs-theme');
       const next = cur === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-bs-theme', next);
-      localStorage.setItem(THEME_KEY, next);
+      storage.set(THEME_KEY, next);
       document.getElementById('themeToggle').textContent = next === 'dark' ? '☀️' : '🌙';
     });
 
     // ===== 言語切替 =====
     document.getElementById('langToggle').addEventListener('click', () => {
       lang = lang === 'ja' ? 'en' : 'ja';
-      localStorage.setItem(LANG_KEY, lang);
+      storage.set(LANG_KEY, lang);
       applyLang();
       if (ALL.length > 0) applyFilterSort();
     });
 
     // ===== お気に入り =====
-    let favorites = new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]'));
+    const favorites = new Set((storage.array(FAV_KEY) || []).filter(value => typeof value === 'string' && value));
     let favOnly = false;
     function saveFavorites() {
-      localStorage.setItem(FAV_KEY, JSON.stringify([...favorites]));
+      storage.set(FAV_KEY, JSON.stringify([...favorites]));
       document.getElementById('favCount').textContent = favorites.size;
     }
     function toggleFav(cardName) {
@@ -509,7 +512,7 @@
       saveFavorites();
     }
     function isFav(cardName) { return favorites.has(cardName); }
-    saveFavorites();
+    document.getElementById('favCount').textContent = favorites.size;
 
     document.getElementById('favFilter').addEventListener('click', () => {
       favOnly = !favOnly;
@@ -521,7 +524,15 @@
     // ===== ユーティリティ =====
     const s = (v) => String(v ?? '').trim();
     const getTitle = (row) => getCardTitle(row, lang);
-    const toHttps = (u) => (typeof u === 'string' ? u.replace(/^http:\/\//i, 'https://') : '');
+    function cardLink(row, key) {
+      const href = cardUrl(row[key], key);
+      if (!href) return document.createElement('span');
+      const link = document.createElement('a');
+      link.href = href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return link;
+    }
 
     // ===== DOM =====
     const ALL = [];
@@ -531,11 +542,11 @@
 
     // ===== スケルトン表示 =====
     function showSkeletons() {
-      grid.innerHTML = '';
+      grid.replaceChildren();
       for (let i = 0; i < 12; i++) {
         const col = document.createElement('div');
         col.className = 'col-6 col-sm-4 col-md-3 col-lg-2';
-        col.innerHTML = '<div class="card h-100"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text skeleton-text-short"></div></div>';
+        col.appendChild(document.getElementById('skeleton').content.cloneNode(true));
         grid.appendChild(col);
       }
     }
@@ -567,14 +578,14 @@
 
     // ===== レンダリング =====
     function render(list) {
-      grid.innerHTML = '';
+      grid.replaceChildren();
       const frag = document.createDocumentFragment();
       let shown = 0;
       const limit = Math.min(displayCount, list.length);
 
       for (let idx = 0; idx < limit; idx++) {
         const row = list[idx];
-        const url = s(row[KEY_IMG]);
+        const url = cardUrl(row[KEY_IMG], KEY_IMG);
         if (!url) continue;
         const title = getTitle(row);
         const cardId = s(row[KEY_JA]) || s(row[KEY_EN]);
@@ -593,7 +604,7 @@
         img.className = 'card-img-top';
         img.loading = shown < 12 ? 'eager' : 'lazy';
         img.decoding = 'async';
-        img.src = toHttps(url);
+        img.src = url;
         img.alt = title;
         img.dataset.idx = idx;
         img.addEventListener('click', () => openModal(parseInt(img.dataset.idx)));
@@ -617,10 +628,7 @@
         });
         const titleEl = document.createElement('h3');
         titleEl.className = 'card-title fs-6 mb-0 flex-grow-1';
-        const capLink = document.createElement('a');
-        capLink.href = row[KEY_SCRY] || '#';
-        capLink.target = '_blank';
-        capLink.rel = 'noopener';
+        const capLink = cardLink(row, KEY_SCRY);
         capLink.textContent = title;
         titleEl.appendChild(capLink);
         titleRow.append(favBtn, titleEl);
@@ -635,10 +643,7 @@
         meta1.appendChild(cmcSpan);
         const ep = s(row[KEY_EPISODE]);
         if (ep) {
-          const epLink = document.createElement('a');
-          epLink.href = row[KEY_YT] || '#';
-          epLink.target = '_blank';
-          epLink.rel = 'noopener';
+          const epLink = cardLink(row, KEY_YT);
           epLink.textContent = ep + (lang === 'en' ? 'ep' : '話');
           meta1.appendChild(epLink);
         }
@@ -652,7 +657,7 @@
         const sun = document.createElement('a');
         sun.href = 'https://www.hareruyamtg.com/ja/products/search?product=' + encodeURIComponent(s(row[KEY_JA]) || s(row[KEY_EN]));
         sun.target = '_blank';
-        sun.rel = 'noopener';
+        sun.rel = 'noopener noreferrer';
         setStoreIcon(sun);
         meta2.appendChild(sun);
         if (row[KEY_THEME]) {
@@ -702,7 +707,7 @@
     // ===== フィルターサマリー =====
     function updateFilterSummary(q, presSel, checked, cmc) {
       const summary = document.getElementById('filterSummary');
-      summary.innerHTML = '';
+      summary.replaceChildren();
       let count = 0;
 
       if (q) {
@@ -803,10 +808,10 @@
       const row = view[idx];
       const title = getTitle(row);
       const cardId = s(row[KEY_JA]) || s(row[KEY_EN]);
-      modalImg.src = toHttps(s(row[KEY_IMG]));
+      modalImg.src = cardUrl(row[KEY_IMG], KEY_IMG);
       modalImg.alt = title;
 
-      modalMeta.innerHTML = '';
+      modalMeta.replaceChildren();
 
       // お気に入り + タイトル
       const h = document.createElement('div');
@@ -820,10 +825,7 @@
         mFav.textContent = isFav(cardId) ? '★' : '☆';
         mFav.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
       });
-      const mTitle = document.createElement('a');
-      mTitle.href = row[KEY_SCRY] || '#';
-      mTitle.target = '_blank';
-      mTitle.rel = 'noopener';
+      const mTitle = cardLink(row, KEY_SCRY);
       mTitle.className = 'fs-5 fw-bold text-decoration-none';
       mTitle.textContent = title;
       h.append(mFav, mTitle);
@@ -839,10 +841,7 @@
       if (Number.isFinite(cmcVal)) { const sp = document.createElement('span'); sp.textContent = 'CMC: ' + cmcVal; info.appendChild(sp); }
       const ep = s(row[KEY_EPISODE]);
       if (ep) {
-        const epA = document.createElement('a');
-        epA.href = row[KEY_YT] || '#';
-        epA.target = '_blank';
-        epA.rel = 'noopener';
+        const epA = cardLink(row, KEY_YT);
         epA.textContent = ep + (lang === 'en' ? ' ep' : '話');
         info.appendChild(epA);
       }
@@ -850,7 +849,7 @@
       const sunA = document.createElement('a');
       sunA.href = 'https://www.hareruyamtg.com/ja/products/search?product=' + encodeURIComponent(s(row[KEY_JA]) || s(row[KEY_EN]));
       sunA.target = '_blank';
-      sunA.rel = 'noopener';
+      sunA.rel = 'noopener noreferrer';
       setStoreIcon(sunA);
       info.appendChild(sunA);
       modalMeta.appendChild(info);
@@ -884,7 +883,7 @@
 
     // ===== キャッシュクリアボタン =====
     document.getElementById('cacheClearBtn').addEventListener('click', () => {
-      localStorage.removeItem(CACHE_KEY);
+      storage.remove(CACHE_KEY);
       alert(t().cacheCleared);
       location.reload();
     });
@@ -892,9 +891,10 @@
     // ===== Google Analytics（同意後のみ） =====
     const analyticsConsent = document.getElementById('analyticsConsent');
     let analyticsLoaded = false;
+    let analyticsChoice = storage.get(ANALYTICS_CONSENT_KEY);
 
     function loadAnalytics() {
-      if (analyticsLoaded) return;
+      if (analyticsChoice !== 'granted' || analyticsLoaded) return;
       analyticsLoaded = true;
       window.dataLayer = window.dataLayer || [];
       window.gtag = function () { window.dataLayer.push(arguments); };
@@ -914,25 +914,32 @@
     }
 
     function setAnalyticsConsent(value) {
-      localStorage.setItem(ANALYTICS_CONSENT_KEY, value);
+      analyticsChoice = value;
+      const saved = storage.set(ANALYTICS_CONSENT_KEY, value);
       analyticsConsent.hidden = true;
-      if (value === 'granted') loadAnalytics();
-      else if (analyticsLoaded) location.reload();
+      if (value === 'granted') {
+        window['ga-disable-' + GA_MEASUREMENT_ID] = false;
+        loadAnalytics();
+      } else {
+        window['ga-disable-' + GA_MEASUREMENT_ID] = true;
+        const cleared = saved || storage.remove(ANALYTICS_CONSENT_KEY);
+        if (analyticsLoaded && cleared) location.reload();
+      }
     }
 
     document.getElementById('analyticsAccept').addEventListener('click', () => setAnalyticsConsent('granted'));
     document.getElementById('analyticsDecline').addEventListener('click', () => setAnalyticsConsent('denied'));
     document.getElementById('analyticsSettingsBtn').addEventListener('click', () => { analyticsConsent.hidden = false; });
 
-    const analyticsChoice = localStorage.getItem(ANALYTICS_CONSENT_KEY);
     if (analyticsChoice === 'granted') loadAnalytics();
-    else if (!analyticsChoice) analyticsConsent.hidden = false;
+    else if (analyticsChoice !== 'denied') analyticsConsent.hidden = false;
 
     // ===== データ取得（Stale-While-Revalidate） =====
     function loadRows(rows) {
       ALL.length = 0;
-      rows.forEach(row => { row._searchText = buildSearchText(row); });
-      ALL.push(...rows);
+      for (const row of rows) {
+        if (cardUrl(row[KEY_IMG], KEY_IMG)) ALL.push({ ...row, _searchText: buildSearchText(row) });
+      }
       applyFilterSort();
     }
 
@@ -940,49 +947,42 @@
       const statusEl = document.getElementById('updateStatus');
       statusEl.textContent = t().updating;
       try {
-        const res = await fetch(API_URL);
+        const res = await fetch(API_URL, { signal: AbortSignal.timeout(30000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const rows = await res.json();
-        localStorage.setItem(CACHE_KEY, JSON.stringify(rows));
+        if (!isCardData(rows)) throw new Error('invalid_data');
+        storage.set(CACHE_KEY, JSON.stringify(rows));
         statusEl.textContent = t().updated;
         setTimeout(() => { statusEl.textContent = ''; }, 3000);
         return rows;
-      } catch (err) {
-        console.error('API fetch error:', err);
-        statusEl.textContent = '';
+      } catch {
+        statusEl.textContent = t().fetchError;
         return null;
       }
     }
 
     // 初期化
     applyLang();
-    const cachedJson = localStorage.getItem(CACHE_KEY);
-    if (cachedJson) {
-      // キャッシュから即表示
-      try {
-        const cached = JSON.parse(cachedJson);
-        loadRows(cached);
-      } catch (e) {
-        console.error('Cache parse error:', e);
-        showSkeletons();
-      }
-      // バックグラウンドで最新を取得（同一なら再描画しない）
-      fetchFromAPI().then(rows => {
-        if (!rows) return;
-        const newJson = JSON.stringify(rows);
-        const oldJson = cachedJson;
-        if (newJson !== oldJson) { loadRows(rows); console.log('Data updated from API'); }
-        else { console.log('Data unchanged, skipping re-render'); }
-      });
-    } else {
-      // キャッシュなし → スケルトン表示してAPI取得
-      showSkeletons();
-      const rows = await fetchFromAPI();
-      if (rows) {
-        loadRows(rows);
-      } else {
-        grid.innerHTML = `<div class="col-12 text-center py-5"><p class="text-danger">${t().fetchError}</p><button class="btn btn-outline-primary" onclick="location.reload()">${t().retry}</button></div>`;
-      }
+    const cached = storage.array(CACHE_KEY);
+    const hasCache = isCardData(cached);
+    if (hasCache) loadRows(cached);
+    else showSkeletons();
+
+    const rows = await fetchFromAPI();
+    if (rows) {
+      if (!hasCache || JSON.stringify(rows) !== JSON.stringify(cached)) loadRows(rows);
+    } else if (!hasCache) {
+      const box = document.createElement('div');
+      box.className = 'col-12 text-center py-5';
+      const message = document.createElement('p');
+      message.className = 'text-danger';
+      message.textContent = t().fetchError;
+      const retry = document.createElement('button');
+      retry.className = 'btn btn-outline-primary';
+      retry.textContent = t().retry;
+      retry.addEventListener('click', () => location.reload());
+      box.append(message, retry);
+      grid.replaceChildren(box);
     }
   </script>
 </body>

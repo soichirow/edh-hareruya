@@ -26,7 +26,7 @@ export const convertISO8601ToTime = (...args) => load('youtube.js').convertISO86
 export const isOtakuCardVideo = (...args) => load('youtube.js').isOtakuCardVideo_(...args);
 
 export function extractVideoData(item, Utilities) {
-  return load('youtube.js', { Utilities }).extractVideoRow_(item);
+  return load(['draft.js', 'youtube.js'], { Utilities }).extractVideoRow_(item);
 }
 
 export function createUpdateLatestVideos(globals) {
@@ -39,7 +39,7 @@ export function extractEpisodeNumber(title) {
 }
 
 export function createFetchJsonWithRetry(UrlFetchApp, Utilities) {
-  return load('scryfall.js', { UrlFetchApp, Utilities }).fetchJsonWithRetry_;
+  return load(['draft.js', 'scryfall.js'], { UrlFetchApp, Utilities }).fetchJsonWithRetry_;
 }
 
 export function createFetchMtgCardDataJa({ now, ...globals }) {
@@ -47,11 +47,11 @@ export function createFetchMtgCardDataJa({ now, ...globals }) {
   return load(['draft.js', 'scryfall.js'], { LockService: createMockLockService(), ...globals, Date: RuntimeDate }).fetchMtgCardDataJa;
 }
 
-export function createDoGet({ SpreadsheetApp, ContentService }) {
-  const context = load('app/doGet.js', { SpreadsheetApp, ContentService });
+export function createDoGet(globals) {
+  const context = load(['app/doGet.js', 'draft.js'], { LockService: createMockLockService(), ...globals });
   return { doGet: context.doGet, fetchDatabaseJson: context.fetchDatabaseJson };
 }
 
 export function createGasRuntime(globals) {
-  return load(['app/doGet.js', 'draft.js', 'youtube.js', 'scryfall.js', 'app/OnOpen.js'], globals);
+  return load(['app/doGet.js', 'draft.js', 'youtube.js', 'scryfall.js', 'app/OnOpen.js'], { LockService: createMockLockService(), ...globals });
 }

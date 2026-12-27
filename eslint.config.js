@@ -46,6 +46,15 @@ export default [
         Session: 'readonly',
         MailApp: 'readonly',
         DB_SHEET_NAME: 'readonly',
+        DB_HEADERS: 'readonly',
+        VIDEO_HEADER: 'readonly',
+        checkHeaders_: 'readonly',
+        checkCapacity_: 'readonly',
+        draftJson_: 'readonly',
+        draftCell_: 'readonly',
+        validateId_: 'readonly',
+        sheetValues_: 'readonly',
+        DraftError_: 'readonly',
         UrlFetchApp: 'readonly',
         Utilities: 'readonly',
         FormApp: 'readonly',
@@ -80,6 +89,6 @@ export default [
     },
   },
   {
-    ignores: ['node_modules/', 'docs/index.html'],
+    ignores: ['node_modules/', '.tmp-otaku-sync/', '.otaku-backups/', '**/.otaku-work.lock/', 'docs/index.html'],
   },
 ];

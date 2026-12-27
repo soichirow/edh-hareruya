@@ -26,6 +26,63 @@ const COLOR_TOKEN_MAP = {
   C: 'C', COLORLESS: 'C', COLOURLESS: 'C', '無色': 'C', '無': 'C',
 };
 
+// Only expose links to the expected services, from both cached and fresh rows.
+const CARD_HOSTS = new Map([
+  [KEY_IMG, new Set(['cards.scryfall.io', 'img.scryfall.com'])],
+  [KEY_SCRY, new Set(['scryfall.com', 'www.scryfall.com'])],
+  [KEY_YT, new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com', 'youtu.be'])],
+]);
+
+export function cardUrl(value, column) {
+  if (typeof value !== 'string' || !/^https?:\/\/[a-z0-9]/i.test(value) ||
+      /[\p{Cc}\s\\<>"']/u.test(value) || value.split(/[/?#]/)[2].includes('@')) return '';
+  try {
+    const url = new globalThis.URL(value.replace(/^http:/i, 'https:'));
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+        !CARD_HOSTS.get(column)?.has(url.hostname)) return '';
+    if (column === KEY_YT) {
+      const id = url.hostname === 'youtu.be' ? url.pathname.slice(1)
+        : url.pathname === '/watch' ? url.searchParams.get('v')
+        : url.pathname.match(/^\/(?:live|shorts)\/([\w-]{11})$/)?.[1];
+      if (!id || !/^[\w-]{11}$/.test(id)) return '';
+    }
+    return url.href;
+  } catch {
+    return '';
+  }
+}
+
+export function isCardData(rows) {
+  return Array.isArray(rows) && rows.length <= 3000 && rows.every(row =>
+    row && typeof row === 'object' && !Array.isArray(row) && Object.hasOwn(row, KEY_IMG) &&
+    (Object.hasOwn(row, KEY_JA) || Object.hasOwn(row, KEY_EN)) &&
+    Object.values(row).every(v => v === null || ['string', 'number', 'boolean'].includes(typeof v)));
+}
+
+// Browser settings can prohibit even reading the localStorage property.
+export function safeStorage(getStore = () => globalThis.localStorage) {
+  return {
+    get(key) {
+      try { return getStore().getItem(key); } catch { return null; }
+    },
+    set(key, value) {
+      try { getStore().setItem(key, value); return true; } catch { return false; }
+    },
+    remove(key) {
+      try { getStore().removeItem(key); return true; } catch { return false; }
+    },
+    array(key) {
+      try {
+        const result = JSON.parse(this.get(key));
+        if (Array.isArray(result)) return result;
+      } catch {
+        // Treat malformed storage as a cache miss.
+      }
+      return null;
+    },
+  };
+}
+
 // --- ユーティリティ ---
 
 const s = (v) => String(v ?? '').trim();
