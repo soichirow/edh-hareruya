@@ -56,7 +56,33 @@ export function isCardData(rows) {
   return Array.isArray(rows) && rows.length <= 3000 && rows.every(row =>
     row && typeof row === 'object' && !Array.isArray(row) && Object.hasOwn(row, KEY_IMG) &&
     (Object.hasOwn(row, KEY_JA) || Object.hasOwn(row, KEY_EN)) &&
-    Object.values(row).every(v => v === null || ['string', 'number', 'boolean'].includes(typeof v)));
+    Object.values(row).every(v => v === null || typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)));
+}
+
+export const FRESH_MS = 24 * 60 * 60 * 1000;
+export const MAX_CACHE_AGE_MS = 7 * FRESH_MS;
+
+// Only compare flat rows already accepted by isCardData. Column order is immaterial.
+export function sameCardRows(rows, previous) {
+  return rows.length === previous.length && rows.every((row, i) => {
+    const other = previous[i];
+    const keys = Object.keys(row);
+    if (keys.length !== Object.keys(other).length) return false;
+    return keys.every(key => row[key] === other[key]);
+  });
+}
+
+// Only an actual successful response can establish freshness. Old arrays have no timestamp.
+export function readCardCache(raw, now = Date.now()) {
+  try {
+    const entry = JSON.parse(raw);
+    if (Number.isSafeInteger(entry?.savedAt) && entry.savedAt > 0 &&
+        entry.savedAt <= now && now - entry.savedAt < MAX_CACHE_AGE_MS &&
+        isCardData(entry.rows) && entry.rows.length) return entry;
+  } catch {
+    // Malformed storage is a cache miss.
+  }
+  return null;
 }
 
 // Browser settings can prohibit even reading the localStorage property.
@@ -87,9 +113,17 @@ export function safeStorage(getStore = () => globalThis.localStorage) {
 
 const s = (v) => String(v ?? '').trim();
 
+function nameText(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+export function cardId(row) {
+  return nameText(row[KEY_JA]) || nameText(row[KEY_EN]);
+}
+
 export function getTitle(row, language = 'ja') {
-  if (language === 'en') return s(row[KEY_EN]) || s(row[KEY_JA]) || 'Card';
-  return s(row[KEY_JA]) || s(row[KEY_EN]) || 'カード';
+  if (language === 'en') return nameText(row[KEY_EN]) || nameText(row[KEY_JA]) || 'Card';
+  return cardId(row) || 'カード';
 }
 
 export function getPresenterRaw(row) {
@@ -106,130 +140,119 @@ export function getPresenterBucket(row) {
   return 'その他';
 }
 
-export function ciSet(row) {
-  const v = row[KEY_COLOR_ID];
-  const rawTokens = Array.isArray(v)
-    ? v
-    : String(v ?? '')
-      .replace(/[[\]{}'"]/g, '')
-      .split(/[\s,;/|、，・]+/)
-      .flatMap(token => /^[WUBRGC]+$/i.test(token) ? token.toUpperCase().split('') : [token]);
+const COLOR_ORDER = 'WUBRG';
+const identityCache = new Map();
 
-  const colors = rawTokens
-    .map(token => COLOR_TOKEN_MAP[String(token ?? '').trim().toUpperCase()] || '')
-    .filter(color => color && color !== 'C');
-  return new Set(colors);
+function colorSequence(row) {
+  const value = row[KEY_COLOR_ID];
+  if (identityCache.has(value)) return identityCache.get(value);
+  const tokens = (Array.isArray(value) ? value.join(',') : String(value ?? ''))
+    .normalize('NFKC').toUpperCase().replace(/[[\]{}'"]/g, '').split(/[\s,;/|、・]+/);
+  const colors = new Set();
+  for (const token of tokens) {
+    if (/^[WUBRGC白青黒赤緑]+$/.test(token)) {
+      for (const letter of token) colors.add(COLOR_TOKEN_MAP[letter]);
+    } else if (Object.hasOwn(COLOR_TOKEN_MAP, token)) colors.add(COLOR_TOKEN_MAP[token]);
+  }
+  const sequence = [...COLOR_ORDER].filter(c => colors.has(c)).join('');
+  // Cache repeated sheet strings only. Never expose a mutable, shared Set.
+  if (typeof value === 'string' && identityCache.size < 128) identityCache.set(value, sequence);
+  return sequence;
 }
 
-export function matchColorsCommander(row, checked) {
-  const set = new Set(checked);
-  const have = ciSet(row);
+export function ciSet(row) {
+  return new Set(colorSequence(row));
+}
 
-  if (set.size === 0) return true;
-  if (have.size === 0) return set.has('C');
-  set.delete('C');
-  if (set.size === 0) return false;
-
-  for (const c of have) {
-    if (!set.has(c)) return false;
-  }
+function matchesIdentity(row, selected) {
+  if (!selected.size) return true;
+  const colors = colorSequence(row);
+  if (!colors) return selected.has('C');
+  for (const color of colors) if (!selected.has(color)) return false;
   return true;
 }
 
-const COLOR_ORDER = { 'W': 1, 'U': 2, 'B': 3, 'R': 4, 'G': 5 };
-
-export function colorSortKey(row, language = 'ja') {
-  const have = ciSet(row);
-  if (have.size === 0) return [0, 0, getTitle(row, language).toLowerCase()];
-  const seq = ['W', 'U', 'B', 'R', 'G'].filter(c => have.has(c));
-  const minRank = COLOR_ORDER[seq[0]];
-  return [minRank, seq.length, getTitle(row, language).toLowerCase()];
+export function matchColorsCommander(row, checked) {
+  return matchesIdentity(row, new Set(checked));
 }
 
-function toNum(v) {
-  if (typeof v === 'number') return v;
-  const n = Number(String(v).replace(/[^\d.-]/g, ''));
-  return Number.isFinite(n) ? n : Number.NEGATIVE_INFINITY;
+export function colorSortKey(row, language = 'ja') {
+  const colors = colorSequence(row);
+  const rank = colors ? COLOR_ORDER.indexOf(colors[0]) + 1 : 0;
+  return [rank, colors.length, getTitle(row, language).toLowerCase()];
+}
+
+export function parseCmc(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : Infinity;
+  if (typeof raw !== 'string') return Infinity;
+  const value = raw.normalize('NFKC').trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return Infinity;
+  return Number(value);
 }
 
 export function getCmc(row) {
-  const raw = row?.[KEY_CMC];
-  const str = String(raw ?? '').trim();
-  if (str === '') return Number.POSITIVE_INFINITY;
-  const n = Number(str);
-  return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+  return parseCmc(row?.[KEY_CMC]);
 }
 
 function normalizeSearchText(value) {
-  return String(value ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  return String(value ?? '').normalize('NFKC').toLowerCase()
+    .replace(/[\s,、・]+/g, ' ').replace(/ ?\/\/ ?/g, '//').trim();
+}
+
+function foldKana(text) {
+  return text.replace(/[ぁ-ゖゝゞ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60));
 }
 
 export function buildSearchText(row) {
-  const fields = [
-    row[KEY_JA],
-    row[KEY_EN],
-    row[KEY_COMM],
-    row[KEY_THEME],
-  ];
-  const metadata = fields
-    .flatMap(v => {
-      const str = String(v ?? '');
-      return str.split(/[\s,、，/／・]+/).filter(Boolean);
-    })
-    .join(' ');
-  return normalizeSearchText(metadata + ' ' + String(row[KEY_TEXT] ?? ''));
+  const text = normalizeSearchText([row[KEY_JA], row[KEY_EN], row[KEY_COMM], row['関連する統率者2'],
+    row['関連カード'], row[KEY_THEME], row[KEY_TEXT]].join(' '));
+  const folded = foldKana(text);
+  return folded === text ? text : text + '\n' + folded;
 }
 
-// --- フィルタ・ソート ---
-
 export function filterCards(cards, { query = '', presenter = '', colors = [], cmc = '' } = {}) {
-  const q = normalizeSearchText(query);
-  const cmcValue = s(cmc) === '' ? null : Number(cmc);
+  const q = foldKana(normalizeSearchText(query));
+  const cmcValue = s(cmc) === '' ? null : parseCmc(cmc);
+  if (cmcValue === Infinity) return [];
+  const selected = new Set(colors);
+  if (!q && !presenter && !selected.size && cmcValue === null) return cards.slice();
 
   return cards.filter(row => {
-    if (q && !String(row._searchText || '').includes(q)) return false;
-    if (presenter) {
-      const bucket = getPresenterBucket(row);
-      if (presenter !== bucket) return false;
-    }
-    if (!matchColorsCommander(row, colors)) return false;
     if (cmcValue !== null && getCmc(row) !== cmcValue) return false;
-    return true;
+    if (!matchesIdentity(row, selected)) return false;
+    if (presenter && presenter !== getPresenterBucket(row)) return false;
+    return !q || (row._searchText ?? buildSearchText(row)).includes(q);
   });
+}
+
+// Regular episodes first, then specials. Missing and unknown labels stay last in both directions.
+function episodeKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return [0, value];
+  const label = s(value).normalize('NFKC');
+  const match = /^(?:(SP)\s*[-#]?\s*|[第#]?\s*)(\d+(?:\.\d+)?)話?$/i.exec(label);
+  if (!match || !Number.isFinite(Number(match[2]))) return [2, 0];
+  return [match[1] ? 1 : 0, Number(match[2])];
+}
+
+function compareColor(a, b) {
+  return a[0] - b[0] || a[1] - b[1] || (a[2] === b[2] ? 0 : a[2] < b[2] ? -1 : 1);
 }
 
 export function sortCards(cards, sortKey, sortDir, language = 'ja') {
   const mul = sortDir === 'desc' ? -1 : 1;
+  if (!['episode', 'cmc', 'color'].includes(sortKey)) return cards;
 
-  if (sortKey === 'color') {
-    cards.sort((a, b) => {
-      const aa = colorSortKey(a, language);
-      const bb = colorSortKey(b, language);
-      for (let i = 0; i < Math.max(aa.length, bb.length); i++) {
-        if (aa[i] === bb[i]) continue;
-        return (aa[i] < bb[i] ? -1 : 1) * mul;
-      }
-      return 0;
-    });
-  } else if (sortKey === 'episode') {
-    cards.sort((a, b) => (toNum(a[KEY_EPISODE]) - toNum(b[KEY_EPISODE])) * mul);
-  } else if (sortKey === 'cmc') {
-    cards.sort((a, b) => {
-      const aCmc = getCmc(a);
-      const bCmc = getCmc(b);
-      if (!Number.isFinite(aCmc)) return Number.isFinite(bCmc) ? 1 : 0;
-      if (!Number.isFinite(bCmc)) return -1;
-      const d = aCmc - bCmc;
-      if (d !== 0) return d * mul;
-      const aa = colorSortKey(a, language);
-      const bb = colorSortKey(b, language);
-      for (let i = 0; i < Math.max(aa.length, bb.length); i++) {
-        if (aa[i] === bb[i]) continue;
-        return (aa[i] < bb[i] ? -1 : 1) * mul;
-      }
-      return 0;
-    });
-  }
-
+  // Compute keys once per row, outside the comparator. Preserve the in-place public API.
+  const entries = cards.map(row => {
+    if (sortKey === 'episode') return { row, key: episodeKey(row[KEY_EPISODE]) };
+    return { row, key: colorSortKey(row, language), cmc: sortKey === 'cmc' ? getCmc(row) : 0 };
+  });
+  entries.sort((a, b) => {
+    if (sortKey === 'episode') return a.key[0] - b.key[0] || (a.key[1] - b.key[1]) * mul;
+    if (a.cmc === Infinity) return b.cmc === Infinity ? 0 : 1;
+    if (b.cmc === Infinity) return -1;
+    return (a.cmc - b.cmc || compareColor(a.key, b.key)) * mul;
+  });
+  entries.forEach(({ row }, index) => { cards[index] = row; });
   return cards;
 }

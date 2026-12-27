@@ -129,7 +129,11 @@
       box-shadow: 0 6px 24px rgba(0,0,0,0.2);
     }
     /* 更新インジケーター */
-    .update-indicator { font-size: 0.7rem; opacity: 0.8; }
+    .update-indicator { font-size: 0.78rem; color: #30200c; }
+    .update-indicator.failed { background: #fff4ce; color: #663c00; padding: 0.15rem 0.4rem; border-radius: 4px; }
+    .card-img-top:focus-visible { outline: 3px solid var(--bs-primary); outline-offset: -3px; }
+    .modal-nav-btn:disabled { opacity: 0.3; cursor: default; }
+    [data-bs-theme="dark"] .card-img-top { background: var(--hr-warm-gray); }
     /* Offcanvas */
     .offcanvas-bottom { max-height: 80vh; }
   </style>
@@ -144,9 +148,9 @@
           <h1 class="h5 m-0 text-white d-flex align-items-center gap-2">
             ☀️ <span id="siteTitle">晴れる屋コマンダーオタクカード紹介カード一覧</span>
           </h1>
-          <div class="d-flex align-items-center gap-2 mt-1">
+          <div class="d-flex align-items-center flex-wrap gap-2 mt-1" id="updateArea">
             <span class="badge bg-dark bg-opacity-25" style="font-size:0.65rem;" id="unofficialBadge">非公式ファンサイト</span>
-            <span class="update-indicator text-white" id="updateStatus"></span>
+            <span class="update-indicator" id="updateStatus" role="status" aria-live="polite"></span>
           </div>
         </div>
         <div class="d-flex align-items-center gap-2 align-self-end align-self-md-auto">
@@ -192,7 +196,7 @@
             </select>
           </div>
           <div class="col-6 col-md-2">
-            <input id="cmcFilter" type="number" min="0" step="1" class="form-control" placeholder="マナ総量" aria-label="マナ総量">
+            <input id="cmcFilter" type="number" min="0" step="any" inputmode="decimal" class="form-control" placeholder="マナ総量" aria-label="マナ総量">
           </div>
           <div class="col-6 col-md-2">
             <select id="sortKey" class="form-select">
@@ -277,6 +281,7 @@
     <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content">
         <div class="modal-body text-center p-0">
+          <button type="button" id="modalClose" class="btn-close bg-white position-absolute top-0 end-0 m-2 p-2" data-bs-theme="light" data-bs-dismiss="modal" aria-label="閉じる"></button>
           <button class="modal-nav-btn prev" id="modalPrev">&#10094;</button>
           <img id="modalImg" class="img-fluid" style="max-height: 80vh; object-fit: contain;">
           <button class="modal-nav-btn next" id="modalNext">&#10095;</button>
@@ -332,11 +337,11 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script type="module">
     import {
-      KEY_IMG, KEY_JA, KEY_EN, KEY_EPISODE,
+      KEY_IMG, KEY_EPISODE, cardId, sameCardRows,
       KEY_YT, KEY_SCRY, KEY_THEME, KEY_COMM,
       getTitle as getCardTitle, getPresenterRaw, ciSet, getCmc, buildSearchText,
-      filterCards, sortCards, cardUrl, isCardData, safeStorage,
-    } from './card-utils.js?v=checked-links-1';
+      filterCards, sortCards, cardUrl, isCardData, safeStorage, readCardCache, FRESH_MS, MAX_CACHE_AGE_MS,
+    } from './card-utils.js?v=cache-search-2';
 
     // ===== 定数 =====
     const API_URL = 'https://script.google.com/macros/s/AKfycbyB4dhlTnD6qjbiEszJ4r75hTHpKUSQ1Mxcqjy0mTZARxMMyzMwkAi5RkmAScV003dY8Q/exec?format=json&limit=3000';
@@ -373,7 +378,13 @@
         sortDesc: '降順',
         stat: (shown, total) => `表示: ${shown} / 全${total}`,
         updating: '更新中...',
-        updated: '最新',
+        updated: '取得',
+        cached: '保存データ',
+        stale: '24時間以上前の保存データ',
+        expired: '保存期限切れ',
+        theme: ['ダークモードに切替', 'ライトモードに切替'],
+        previous: '前のカード', next: '次のカード', close: '閉じる', clear: 'クリア', reset: 'リセット',
+        favorite: 'お気に入り', favoritesOnly: 'お気に入りのみ', commander: '統率者',
         cacheCleared: 'キャッシュをクリアしました',
         cacheLabel: 'キャッシュクリア',
         contact: '連絡先：そういちろう',
@@ -410,7 +421,13 @@
         sortDesc: 'Descending',
         stat: (shown, total) => `Showing: ${shown} / Total ${total}`,
         updating: 'Updating...',
-        updated: 'Up to date',
+        updated: 'Fetched',
+        cached: 'Saved data',
+        stale: 'Saved data over 24 hours old',
+        expired: 'Saved data expired',
+        theme: ['Switch to dark mode', 'Switch to light mode'],
+        previous: 'Previous card', next: 'Next card', close: 'Close', clear: 'Clear', reset: 'Reset',
+        favorite: 'Favorite', favoritesOnly: 'Favorites only', commander: 'Commander',
         cacheCleared: 'Cache cleared',
         cacheLabel: 'Clear Cache',
         contact: 'Contact: Soichiro',
@@ -433,7 +450,7 @@
       }
     };
 
-    let lang = [storage.get(LANG_KEY), new URLSearchParams(location.search).get('lang')]
+    let lang = [new URLSearchParams(location.search).get('lang'), storage.get(LANG_KEY)]
       .find(value => value === 'en' || value === 'ja') || 'ja';
     function t() { return I18N[lang] || I18N.ja; }
 
@@ -471,6 +488,17 @@
       document.getElementById('analyticsDecline').textContent = l.analyticsDecline;
       document.getElementById('langToggle').textContent = l.langBtn;
       document.getElementById('nineCardsLink').textContent = l.nineCards;
+      for (const [id, label] of Object.entries({
+        modalPrev: l.previous, modalNext: l.next, modalClose: l.close, qClear: l.clear,
+        resetBtn: l.reset, favFilter: l.favoritesOnly, colorBox: l.sortColor, cacheClearBtn: l.cacheLabel,
+        presenter: l.presAll, sortKey: l.sortNone, sortDir: l.sortAsc + ' / ' + l.sortDesc,
+      })) {
+        const el = document.getElementById(id);
+        el.setAttribute('aria-label', label);
+        el.title = label;
+      }
+      showTheme();
+      updateStatus();
       const cn = l.colorNames;
       document.querySelector('label[for="cW"] span').textContent = cn.W;
       document.querySelector('label[for="cU"] span').textContent = cn.U;
@@ -481,15 +509,17 @@
     }
 
     // ===== ダークモード =====
-    const savedTheme = storage.get(THEME_KEY) === 'dark' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-bs-theme', savedTheme);
-    document.getElementById('themeToggle').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
-    document.getElementById('themeToggle').addEventListener('click', () => {
-      const cur = document.documentElement.getAttribute('data-bs-theme');
-      const next = cur === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-bs-theme', next);
-      storage.set(THEME_KEY, next);
-      document.getElementById('themeToggle').textContent = next === 'dark' ? '☀️' : '🌙';
+    const themeToggle = document.getElementById('themeToggle');
+    let dark = storage.get(THEME_KEY) === 'dark';
+    function showTheme() {
+      document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+      themeToggle.textContent = dark ? '☀️' : '🌙';
+      themeToggle.setAttribute('aria-label', t().theme[Number(dark)]);
+    }
+    themeToggle.addEventListener('click', () => {
+      dark = !dark;
+      showTheme();
+      storage.set(THEME_KEY, dark ? 'dark' : 'light');
     });
 
     // ===== 言語切替 =====
@@ -497,29 +527,59 @@
       lang = lang === 'ja' ? 'en' : 'ja';
       storage.set(LANG_KEY, lang);
       applyLang();
-      if (ALL.length > 0) applyFilterSort();
+      if (ALL.length > 0) applyFilterSort(true);
     });
 
     // ===== お気に入り =====
-    const favorites = new Set((storage.array(FAV_KEY) || []).filter(value => typeof value === 'string' && value));
+    const favorites = new Set((storage.array(FAV_KEY) || [])
+      .filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()));
+    const stars = new Map();
+    const favFilter = document.getElementById('favFilter');
+    const favCount = document.getElementById('favCount');
     let favOnly = false;
-    function saveFavorites() {
-      storage.set(FAV_KEY, JSON.stringify([...favorites]));
-      document.getElementById('favCount').textContent = favorites.size;
-    }
-    function toggleFav(cardName) {
-      if (favorites.has(cardName)) favorites.delete(cardName); else favorites.add(cardName);
-      saveFavorites();
-    }
-    function isFav(cardName) { return favorites.has(cardName); }
-    document.getElementById('favCount').textContent = favorites.size;
+    let modalStar;
+    favCount.textContent = favorites.size;
 
-    document.getElementById('favFilter').addEventListener('click', () => {
-      favOnly = !favOnly;
-      document.getElementById('favFilter').classList.toggle('btn-warning', favOnly);
-      document.getElementById('favFilter').classList.toggle('btn-outline-warning', !favOnly);
+    function setFavOnly(active) {
+      favOnly = active;
+      favFilter.classList.toggle('btn-warning', active);
+      favFilter.classList.toggle('btn-outline-warning', !active);
+      favFilter.setAttribute('aria-pressed', active);
+    }
+    setFavOnly(false);
+    favFilter.addEventListener('click', () => {
+      setFavOnly(!favOnly);
       applyFilterSort();
     });
+
+    function showStar(btn, id) {
+      const active = favorites.has(id);
+      btn.textContent = active ? '★' : '☆';
+      btn.style.color = active ? 'var(--hr-orange)' : 'var(--bs-secondary-color)';
+      btn.setAttribute('aria-pressed', active);
+    }
+    function favoriteButton(row, modal = false) {
+      const id = cardId(row);
+      const btn = document.createElement('button');
+      btn.className = modal ? 'fav-btn fs-4' : 'fav-btn';
+      btn.setAttribute('aria-label', t().favorite + ' ' + getTitle(row));
+      if (modal) modalStar = { id, btn };
+      else {
+        if (!stars.has(id)) stars.set(id, []);
+        stars.get(id).push(btn);
+      }
+      showStar(btn, id);
+      btn.addEventListener('click', () => {
+        if (favorites.has(id)) favorites.delete(id);
+        else favorites.add(id);
+        storage.set(FAV_KEY, JSON.stringify([...favorites]));
+        favCount.textContent = favorites.size;
+        if (favOnly) return applyFilterSort(true);
+        for (const star of stars.get(id) || []) showStar(star, id);
+        if (modalStar?.id === id) showStar(modalStar.btn, id);
+      });
+      return btn;
+    }
 
     // ===== ユーティリティ =====
     const s = (v) => String(v ?? '').trim();
@@ -531,6 +591,15 @@
       link.href = href;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
+      return link;
+    }
+
+    function storeLink(row) {
+      const link = document.createElement('a');
+      link.href = 'https://www.hareruyamtg.com/ja/products/search?' + new URLSearchParams({ product: cardId(row) });
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      setStoreIcon(link);
       return link;
     }
 
@@ -572,23 +641,25 @@
     let displayCount = PAGE_SIZE;
 
     document.getElementById('loadMoreBtn').addEventListener('click', () => {
+      const start = displayCount;
       displayCount += PAGE_SIZE;
-      render(view);
+      render(view, start);
     });
 
     // ===== レンダリング =====
-    function render(list) {
-      grid.replaceChildren();
+    function render(list, start = 0) {
+      if (!start) {
+        grid.replaceChildren();
+        stars.clear();
+      }
       const frag = document.createDocumentFragment();
-      let shown = 0;
+      let shown = start;
       const limit = Math.min(displayCount, list.length);
 
-      for (let idx = 0; idx < limit; idx++) {
+      for (let idx = start; idx < limit; idx++) {
         const row = list[idx];
-        const url = cardUrl(row[KEY_IMG], KEY_IMG);
-        if (!url) continue;
+        const url = row[KEY_IMG];
         const title = getTitle(row);
-        const cardId = s(row[KEY_JA]) || s(row[KEY_EN]);
 
         const col = document.createElement('div');
         col.className = 'col-6 col-sm-4 col-md-3 col-lg-2';
@@ -606,8 +677,15 @@
         img.decoding = 'async';
         img.src = url;
         img.alt = title;
-        img.dataset.idx = idx;
-        img.addEventListener('click', () => openModal(parseInt(img.dataset.idx)));
+        img.setAttribute('role', 'button');
+        img.tabIndex = 0;
+        img.addEventListener('click', () => openModal(idx, img));
+        img.addEventListener('keydown', e => {
+          if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !e.isComposing) {
+            e.preventDefault();
+            openModal(idx, img);
+          }
+        });
         img.onerror = function () { this.style.display = 'none'; };
 
         const body = document.createElement('div');
@@ -616,16 +694,7 @@
         // お気に入り + タイトル行
         const titleRow = document.createElement('div');
         titleRow.className = 'd-flex align-items-start gap-1';
-        const favBtn = document.createElement('button');
-        favBtn.className = 'fav-btn';
-        favBtn.textContent = isFav(cardId) ? '★' : '☆';
-        favBtn.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
-        favBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          toggleFav(cardId);
-          favBtn.textContent = isFav(cardId) ? '★' : '☆';
-          favBtn.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
-        });
+        const favBtn = favoriteButton(row);
         const titleEl = document.createElement('h3');
         titleEl.className = 'card-title fs-6 mb-0 flex-grow-1';
         const capLink = cardLink(row, KEY_SCRY);
@@ -653,13 +722,8 @@
         meta2.className = 'meta text-muted small';
         const pres = getPresenterRaw(row);
         if (pres) meta2.append(pres + ' ');
-        if (row[KEY_COMM]) meta2.append('統:' + row[KEY_COMM] + ' ');
-        const sun = document.createElement('a');
-        sun.href = 'https://www.hareruyamtg.com/ja/products/search?product=' + encodeURIComponent(s(row[KEY_JA]) || s(row[KEY_EN]));
-        sun.target = '_blank';
-        sun.rel = 'noopener noreferrer';
-        setStoreIcon(sun);
-        meta2.appendChild(sun);
+        if (row[KEY_COMM]) meta2.append(t().commander + ': ' + row[KEY_COMM] + ' ');
+        meta2.appendChild(storeLink(row));
         if (row[KEY_THEME]) {
           const tags = String(row[KEY_THEME]).split(/[\s,、，/／・#]+/).filter(Boolean);
           if (tags.length) meta2.append(' ' + tags.map(t => '#' + t).join(' '));
@@ -690,18 +754,26 @@
     // ===== フィルタ + ソート =====
     function applyFilterSort(keepPage) {
       if (!keepPage) displayCount = PAGE_SIZE;
-      const q = s(document.getElementById('q').value).toLowerCase();
+      const current = view[modalIdx];
+      const q = s(document.getElementById('q').value);
       const presSel = s(document.getElementById('presenter').value);
       const cmc = s(document.getElementById('cmcFilter').value);
       const sortKey = document.getElementById('sortKey').value;
       const sortDir = document.getElementById('sortDir').value;
       const checked = [...document.querySelectorAll('#colorBox input[type="checkbox"]:checked')].map(x => x.value);
       view = filterCards(ALL, { query: q, presenter: presSel, colors: checked, cmc });
-      if (favOnly) view = view.filter(row => isFav(s(row[KEY_JA]) || s(row[KEY_EN])));
+      if (favOnly) view = view.filter(row => favorites.has(cardId(row)));
       sortCards(view, sortKey, sortDir, lang);
 
       render(view);
       updateFilterSummary(q, presSel, checked, cmc);
+      if (current) {
+        const next = view.findIndex(row => row === current ||
+          (row.ID === current.ID && String(row.紹介順) === String(current.紹介順) && cardId(row) === cardId(current)));
+        if (next >= 0) openModal(next);
+        else if (favOnly && view.length) openModal(Math.min(modalIdx, view.length - 1));
+        else cardModal.hide();
+      }
     }
 
     // ===== フィルターサマリー =====
@@ -729,7 +801,7 @@
       });
       if (favOnly) {
         count++;
-        summary.appendChild(makeBadge('★', () => { favOnly = false; document.getElementById('favFilter').classList.remove('btn-warning'); document.getElementById('favFilter').classList.add('btn-outline-warning'); applyFilterSort(); }));
+        summary.appendChild(makeBadge('★', () => { setFavOnly(false); applyFilterSort(); }));
       }
 
       const badge = document.getElementById('filterCount');
@@ -744,6 +816,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-close btn-close-white';
+      btn.setAttribute('aria-label', t().clear + ' ' + text);
       btn.style.fontSize = '0.5rem';
       btn.addEventListener('click', onRemove);
       span.appendChild(btn);
@@ -777,9 +850,7 @@
       document.getElementById('sortKey').value = 'none';
       document.getElementById('sortDir').value = 'asc';
       document.querySelectorAll('#colorBox input[type="checkbox"]').forEach(el => { el.checked = false; });
-      favOnly = false;
-      document.getElementById('favFilter').classList.remove('btn-warning');
-      document.getElementById('favFilter').classList.add('btn-outline-warning');
+      setFavOnly(false);
       applyFilterSort();
     });
 
@@ -798,33 +869,48 @@
 
     // ===== モーダル =====
     let modalIdx = -1;
-    const cardModal = new bootstrap.Modal(document.getElementById('cardModal'));
+    let opener;
+    const modalEl = document.getElementById('cardModal');
+    const cardModal = globalThis.bootstrap?.Modal ? new bootstrap.Modal(modalEl) : null;
+    if (!cardModal) {
+      // Keep the filters and the verified image link usable during a CDN outage.
+      desktopSlot.classList.remove('d-none');
+      document.getElementById('filterToggleBtn').hidden = true;
+    }
     const modalImg = document.getElementById('modalImg');
     const modalMeta = document.getElementById('modalMeta');
+    const prev = document.getElementById('modalPrev');
+    const next = document.getElementById('modalNext');
+    modalEl.addEventListener('hidden.bs.modal', () => {
+      const target = opener?.isConnected === false
+        ? grid.children[modalIdx]?.querySelector('.card-img-top') || grid.querySelector('.card-img-top') || document.getElementById('langToggle')
+        : opener;
+      modalIdx = -1;
+      modalStar = null;
+      target?.focus();
+      opener = null;
+    });
 
-    function openModal(idx) {
-      if (idx < 0 || idx >= view.length) return;
+    function openModal(idx, trigger) {
+      if (!Number.isInteger(idx) || idx < 0 || idx >= view.length) return;
+      if (!cardModal) {
+        window.open(view[idx][KEY_IMG], '_blank', 'noopener,noreferrer');
+        return;
+      }
+      if (trigger) opener = trigger;
       modalIdx = idx;
+      prev.disabled = idx === 0;
+      next.disabled = idx === view.length - 1;
       const row = view[idx];
       const title = getTitle(row);
-      const cardId = s(row[KEY_JA]) || s(row[KEY_EN]);
-      modalImg.src = cardUrl(row[KEY_IMG], KEY_IMG);
+      modalImg.src = row[KEY_IMG];
       modalImg.alt = title;
-
+      modalEl.setAttribute('aria-label', title);
       modalMeta.replaceChildren();
 
-      // お気に入り + タイトル
       const h = document.createElement('div');
       h.className = 'd-flex align-items-center gap-2 w-100';
-      const mFav = document.createElement('button');
-      mFav.className = 'fav-btn fs-4';
-      mFav.textContent = isFav(cardId) ? '★' : '☆';
-      mFav.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
-      mFav.addEventListener('click', () => {
-        toggleFav(cardId);
-        mFav.textContent = isFav(cardId) ? '★' : '☆';
-        mFav.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
-      });
+      const mFav = favoriteButton(row, true);
       const mTitle = cardLink(row, KEY_SCRY);
       mTitle.className = 'fs-5 fw-bold text-decoration-none';
       mTitle.textContent = title;
@@ -845,40 +931,41 @@
         epA.textContent = ep + (lang === 'en' ? ' ep' : '話');
         info.appendChild(epA);
       }
-      if (row[KEY_COMM]) { const sp = document.createElement('span'); sp.textContent = '統: ' + row[KEY_COMM]; info.appendChild(sp); }
-      const sunA = document.createElement('a');
-      sunA.href = 'https://www.hareruyamtg.com/ja/products/search?product=' + encodeURIComponent(s(row[KEY_JA]) || s(row[KEY_EN]));
-      sunA.target = '_blank';
-      sunA.rel = 'noopener noreferrer';
-      setStoreIcon(sunA);
-      info.appendChild(sunA);
+      if (row[KEY_COMM]) { const sp = document.createElement('span'); sp.textContent = t().commander + ': ' + row[KEY_COMM]; info.appendChild(sp); }
+      info.appendChild(storeLink(row));
       modalMeta.appendChild(info);
 
-      cardModal.show();
+      if (trigger) cardModal.show();
     }
 
-    document.getElementById('modalPrev').addEventListener('click', () => openModal(modalIdx - 1));
-    document.getElementById('modalNext').addEventListener('click', () => openModal(modalIdx + 1));
+    function navigate(step) {
+      if (modalIdx >= 0 && modalEl.classList.contains('show')) openModal(modalIdx + step);
+    }
+    prev.addEventListener('click', () => navigate(-1));
+    next.addEventListener('click', () => navigate(1));
 
-    // キーボードナビ
-    document.addEventListener('keydown', (e) => {
-      if (modalIdx < 0) return;
-      const modalEl = document.getElementById('cardModal');
-      if (!modalEl.classList.contains('show')) return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); openModal(modalIdx - 1); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); openModal(modalIdx + 1); }
+    document.addEventListener('keydown', e => {
+      if (modalIdx < 0 || !modalEl.classList.contains('show') || e.isComposing ||
+          e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+          e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      navigate(e.key === 'ArrowLeft' ? -1 : 1);
     });
 
-    // スワイプ
-    let touchStartX = 0;
+    let touchStart;
     const modalBody = document.querySelector('#cardModal .modal-body');
-    modalBody.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].clientX; }, { passive: true });
-    modalBody.addEventListener('touchend', (e) => {
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      if (Math.abs(dx) > 50) {
-        if (dx > 0) openModal(modalIdx - 1);
-        else openModal(modalIdx + 1);
-      }
+    modalBody.addEventListener('touchstart', e => {
+      touchStart = e.touches.length === 1 ? e.touches[0] : null;
+    }, { passive: true });
+    modalBody.addEventListener('touchcancel', () => { touchStart = null; });
+    modalBody.addEventListener('touchend', e => {
+      if (!touchStart) return;
+      const end = e.changedTouches[0];
+      const dx = end.clientX - touchStart.clientX;
+      const dy = end.clientY - touchStart.clientY;
+      touchStart = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) navigate(dx > 0 ? -1 : 1);
     }, { passive: true });
 
     // ===== キャッシュクリアボタン =====
@@ -934,55 +1021,111 @@
     if (analyticsChoice === 'granted') loadAnalytics();
     else if (analyticsChoice !== 'denied') analyticsConsent.hidden = false;
 
-    // ===== データ取得（Stale-While-Revalidate） =====
-    function loadRows(rows) {
-      ALL.length = 0;
-      for (const row of rows) {
-        if (cardUrl(row[KEY_IMG], KEY_IMG)) ALL.push({ ...row, _searchText: buildSearchText(row) });
+    // ===== データ取得 =====
+    const statusEl = document.getElementById('updateStatus');
+    const retry = document.createElement('button');
+    retry.className = 'btn btn-sm btn-dark py-0';
+    retry.addEventListener('click', () => location.reload());
+    document.getElementById('updateArea').appendChild(retry);
+    let state = 'updating';
+    let fetchedAt = 0;
+    let expiryTimer;
+    let expired = false;
+
+    function updateStatus() {
+      const l = t();
+      const failed = state === 'fetchError';
+      const age = Date.now() - fetchedAt;
+      let label = l[state];
+      if (fetchedAt) {
+        const date = new Date(fetchedAt + 9 * 3600000).toISOString().slice(0, 16)
+          .replaceAll('-', '/').replace('T', ' ') + ' JST';
+        if (state !== 'updated' || age >= FRESH_MS) label += ' · ' + (age >= FRESH_MS ? l.stale : l.cached);
+        label += ' ' + date;
+      } else if (expired) label += ' · ' + l.expired;
+      statusEl.textContent = label;
+      statusEl.classList.toggle('failed', failed || (fetchedAt > 0 && age >= FRESH_MS));
+      retry.textContent = l.retry;
+      retry.hidden = !failed && !(fetchedAt && age >= FRESH_MS);
+    }
+
+    function checkAge() {
+      clearTimeout(expiryTimer);
+      if (fetchedAt) {
+        const age = Date.now() - fetchedAt;
+        if (age < 0 || age >= MAX_CACHE_AGE_MS) {
+          expired = true;
+          fetchedAt = 0;
+          state = 'fetchError';
+          ALL.length = 0;
+          applyFilterSort();
+        } else {
+          expiryTimer = setTimeout(checkAge, (age < FRESH_MS ? FRESH_MS : MAX_CACHE_AGE_MS) - age);
+        }
       }
-      applyFilterSort();
+      updateStatus();
+    }
+
+    function displayableRows(rows) {
+      const result = [];
+      for (const row of rows) {
+        const url = cardUrl(row[KEY_IMG], KEY_IMG);
+        if (url && cardId(row)) result.push({ ...row, [KEY_IMG]: url, _searchText: buildSearchText(row) });
+      }
+      return result;
+    }
+
+    function showRows(cards, timestamp) {
+      ALL.length = 0;
+      ALL.push(...cards);
+      fetchedAt = timestamp;
+      applyFilterSort(true);
+      checkAge();
     }
 
     async function fetchFromAPI() {
-      const statusEl = document.getElementById('updateStatus');
-      statusEl.textContent = t().updating;
       try {
         const res = await fetch(API_URL, { signal: AbortSignal.timeout(30000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) return null;
         const rows = await res.json();
-        if (!isCardData(rows)) throw new Error('invalid_data');
-        storage.set(CACHE_KEY, JSON.stringify(rows));
-        statusEl.textContent = t().updated;
-        setTimeout(() => { statusEl.textContent = ''; }, 3000);
-        return rows;
+        return isCardData(rows) && rows.length ? rows : null;
       } catch {
-        statusEl.textContent = t().fetchError;
         return null;
       }
     }
 
-    // 初期化
     applyLang();
-    const cached = storage.array(CACHE_KEY);
-    const hasCache = isCardData(cached);
-    if (hasCache) loadRows(cached);
-    else showSkeletons();
+    const rawCache = storage.get(CACHE_KEY);
+    const cached = readCardCache(rawCache, Date.now());
+    if (rawCache && !cached) storage.remove(CACHE_KEY);
+    const fresh = cached && Date.now() - cached.savedAt < FRESH_MS;
+    if (fresh) {
+      const cards = displayableRows(cached.rows);
+      if (cards.length) showRows(cards, cached.savedAt);
+    }
+    if (!ALL.length) showSkeletons();
+    window.addEventListener('pageshow', checkAge);
+    document.addEventListener('visibilitychange', checkAge);
 
     const rows = await fetchFromAPI();
-    if (rows) {
-      if (!hasCache || JSON.stringify(rows) !== JSON.stringify(cached)) loadRows(rows);
-    } else if (!hasCache) {
-      const box = document.createElement('div');
-      box.className = 'col-12 text-center py-5';
-      const message = document.createElement('p');
-      message.className = 'text-danger';
-      message.textContent = t().fetchError;
-      const retry = document.createElement('button');
-      retry.className = 'btn btn-outline-primary';
-      retry.textContent = t().retry;
-      retry.addEventListener('click', () => location.reload());
-      box.append(message, retry);
-      grid.replaceChildren(box);
+    const savedAt = Date.now();
+    const same = rows && ALL.length && sameCardRows(rows, cached.rows);
+    const cards = rows && !same ? displayableRows(rows) : [];
+    if (same || cards.length) {
+      state = 'updated';
+      storage.set(CACHE_KEY, JSON.stringify({ savedAt, rows }));
+      if (same) {
+        fetchedAt = savedAt;
+        checkAge();
+      } else showRows(cards, savedAt);
+    } else {
+      state = 'fetchError';
+      if (!ALL.length && cached && savedAt - cached.savedAt < MAX_CACHE_AGE_MS) {
+        const fallback = displayableRows(cached.rows);
+        if (fallback.length) showRows(fallback, cached.savedAt);
+      }
+      if (!ALL.length) grid.replaceChildren();
+      checkAge();
     }
   </script>
 </body>

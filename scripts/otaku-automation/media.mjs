@@ -11,6 +11,8 @@ import { videoFields } from './rss.mjs';
 
 const BIN = join(homedir(), 'Documents/ChatGPT/移行用/.tools/video-env/bin');
 const execute = promisify(execFile);
+const MAX_FRAMES = 16;
+const MIN_FRAME_GAP_SECONDS = 25;
 const pad = n => String(n).padStart(2, '0');
 const mmss = seconds => pad(Math.floor(seconds / 60)) + ':' + pad(seconds % 60);
 
@@ -39,46 +41,58 @@ export function metadata(info) {
   };
 }
 
-export function captions(json) {
+export function captions(json, duration = Infinity) {
   if (!Array.isArray(json?.events)) throw new Error('字幕ファイルの形式が不正です');
   const lines = [];
+  const seen = new Set();
   for (const event of json.events) {
     const { tStartMs, segs } = event ?? {};
-    if (!Number.isFinite(tStartMs) || tStartMs < 0 || !segs?.length) continue;
+    if (!Number.isSafeInteger(tStartMs) || tStartMs < 0 || tStartMs >= duration * 1000 || !segs?.length) continue;
     if (!Array.isArray(segs) || segs.some(seg => typeof seg?.utf8 !== 'string')) throw new Error('字幕の形式が不正です');
-    const text = segs.map(seg => seg.utf8).join('').replace(/\s+/g, ' ').trim();
-    if (text) lines.push({ seconds: Math.floor(tStartMs / 1000), text });
+    const text = segs.map(seg => seg.utf8).join('').replace(/[\s\p{Cc}\u200b]+/gu, ' ').trim();
+    const key = tStartMs + ':' + text;
+    if (!text || seen.has(key)) continue;
+    seen.add(key);
+    lines.push({ tStartMs, text });
   }
   if (!lines.length) throw new Error('日本語字幕に発話がありません');
-  return lines;
+  return lines.sort((a, b) => a.tStartMs - b.tStartMs)
+    .map(({ tStartMs, text }) => ({ seconds: Math.floor(tStartMs / 1000), text }));
 }
 
 export function parseTimes(value) {
   if (value === undefined) return [];
-  return value.split(',').map(time => {
+  if (typeof value !== 'string') throw new Error('指定時刻が不正です');
+  const times = value.normalize('NFKC').split(',').map(raw => {
+    const time = raw.trim();
     if (!/^\d+:[0-5]\d$/.test(time)) throw new Error('--timestamps は 00:52,04:38 の形式で指定してください');
     const [minutes, seconds] = time.split(':').map(Number);
-    return minutes * 60 + seconds;
+    const total = minutes * 60 + seconds;
+    if (!Number.isSafeInteger(total)) throw new Error('指定時刻が不正です');
+    return total;
   });
+  return [...new Set(times)];
 }
 
 export function frameTimes(lines, duration, extra = []) {
+  if (!Number.isSafeInteger(duration) || duration < 1) throw new Error('動画の再生時間が不正です');
   if (extra.some(t => !Number.isSafeInteger(t) || t < 0 || t >= duration)) throw new Error('指定時刻が動画の範囲外です');
   const candidates = [];
   const presenters = [...MAIN_PRESENTERS];
   for (const { seconds, text } of lines) {
+    if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds >= duration) continue;
     const normalized = text.normalize('NFKC');
     if (/紹介するのは|こちら|続いて|[1-4一二三四]枚目/.test(normalized) ||
         presenters.some(name => normalized.includes(name))) {
-      if (seconds < duration) candidates.push(Math.min(seconds + 2, duration - 1));
+      candidates.push(Math.min(seconds + 2, duration - 1));
     }
   }
   // Reserve coverage across the video even when cues cluster near the start.
   const selected = [];
   function add(time) {
-    if (selected.length < 16 && selected.every(t => Math.abs(t - time) > 25)) selected.push(time);
+    if (selected.length < MAX_FRAMES && selected.every(t => Math.abs(t - time) > MIN_FRAME_GAP_SECONDS)) selected.push(time);
   }
-  const samples = Array.from({ length: 16 }, (_, i) => Math.floor((i + 0.5) * duration / 16));
+  const samples = Array.from({ length: MAX_FRAMES }, (_, i) => Math.floor((i + 0.5) * duration / MAX_FRAMES));
   for (let quarter = 0; quarter < 4; quarter++) {
     const start = duration * quarter / 4;
     const end = duration * (quarter + 1) / 4;
@@ -186,7 +200,7 @@ export async function prepare(videoId, out, { timestamps, skipVideo = false, run
     }
     const meta = metadata(info);
     const subtitlePath = refresh ? join(stage, 'video.ja.json3') : join(dir, 'ja.json3');
-    const lines = captions(await readJson(subtitlePath));
+    const lines = captions(await readJson(subtitlePath), info.duration);
     const times = skipVideo ? [] : frameTimes(lines, Math.floor(info.duration), extra);
     const save = (file, text) => writeFile(join(stage, file), text, { flag: 'wx', mode: 0o600 });
     if (refresh) {

@@ -6,7 +6,7 @@
 /**
  * スプレッドシートのカード名からScryfall APIでデータ取得・書き込み
  * L列（12列目）のカード名を読み、R列以降（18列目〜）にデータを書き込む
- * 日英いずれかの名前が一致し、画像URL・CMCが揃ったカードはスキップ（中断後の再実行でレジューム可能）
+ * 日英いずれかの名前が一致し、英名・画像URL・CMCが揃ったカードはスキップ（中断後の再実行でレジューム可能）
  *
  * 中断ガード:
  * - 連続3カード失敗で中断（consecutive-failures）
@@ -33,6 +33,7 @@ function fetchMtgCardDataJa() {
 
   const fetchOptions = {
     deadline,
+    pacing: { sent: false },
     muteHttpExceptions: true,
     followRedirects: false,
     headers: {
@@ -42,6 +43,7 @@ function fetchMtgCardDataJa() {
   };
 
   let consecutiveFailures = 0;
+  const sheetText = value => typeof value === 'string' ? value.trim() : '';
 
   for (let i = 0; i < sourceRows.length; i++) {
     // 時間予算ガード: 5分超過で中断（GASの6分実行制限到達前に安全に止める）
@@ -53,20 +55,17 @@ function fetchMtgCardDataJa() {
 
     const row = i + 2;
     const source = sourceRows[i];
-    const cardNameRaw = String(source[11] ?? '').trim();
+    const cardNameRaw = sheetText(source[11]);
     if (!cardNameRaw) {
       summary.skipped++;
       continue;
     }
 
     // 紹介カード名と取得済みの日英名が一致する行だけスキップする。
-    const normalizedName = cardNameRaw.toLowerCase();
-    const already = source.slice(17, 19).some(function(name) {
-      return name && name.toString().trim().toLowerCase() === normalizedName;
-    });
-    const image = String(source[26] ?? '').trim();
-    const cmcValue = String(source[28] ?? '').trim();
-    if (already && image && cmcValue) {
+    const currentJa = sheetText(source[17]);
+    const currentEn = sheetText(source[18]);
+    const already = matchesCardName_(currentJa, cardNameRaw) || matchesCardName_(currentEn, cardNameRaw);
+    if (already && currentEn && sheetText(source[26]) && validCmc_(source[28])) {
       summary.skipped++;
       continue;
     }
@@ -74,9 +73,7 @@ function fetchMtgCardDataJa() {
     summary.processed++;
     let writeStarted = false;
     try {
-      const currentJa = String(source[17] || '').trim();
-      const englishHint = !currentJa || currentJa.toLowerCase() === normalizedName
-        ? String(source[18] || '').trim() : '';
+      const englishHint = !currentJa || matchesCardName_(currentJa, cardNameRaw) ? currentEn : '';
       let card;
       let usedHint = false;
       try {
@@ -88,7 +85,9 @@ function fetchMtgCardDataJa() {
       }
       checkPrinting_(card, usedHint ? englishHint : cardNameRaw);
       const imageCard = usedHint ? card : findImageCardPreferEn(card, fetchOptions);
-      const nameJa = usedHint ? cardNameRaw : card.printed_name || '';
+      const faces = card.card_faces ?? [];
+      const nameJa = usedHint ? cardNameRaw : faces.length && faces.every(face => face.printed_name)
+        ? getJoined(card, 'printed_name', 'printed_name') : card.printed_name || '';
       const nameEn = card.name || '';
 
       const manaCost = getJoined(card, 'mana_cost', 'mana_cost');
@@ -98,8 +97,8 @@ function fetchMtgCardDataJa() {
       const power = getJoined(card, 'power', 'power');
       const toughness = getJoined(card, 'toughness', 'toughness');
 
-      const colors = (card.colors || []).join(',');
-      const colorIdentity = (card.color_identity || []).join(',');
+      const colors = (card.colors ?? [...new Set(faces.flatMap(face => face.colors ?? []))]).join(',');
+      const colorIdentity = (card.color_identity ?? [...new Set(faces.flatMap(face => face.color_identity ?? []))]).join(',');
       const imageUri = getImageNormal(imageCard) || getImageNormal(card);
       const scryfallUri = card.scryfall_uri || '';
       const cmc = (card.cmc !== null && card.cmc !== undefined) ? card.cmc : '';
@@ -136,8 +135,6 @@ function fetchMtgCardDataJa() {
 
       summary.succeeded++;
       consecutiveFailures = 0;
-      if (Date.now() + 150 < deadline) Utilities.sleep(150);
-      else { summary.aborted = 'time-budget'; break; }
 
     } catch (e) {
       if (writeStarted) {
@@ -219,6 +216,17 @@ function findCardPreferEnOrExact_(nameEn, fetchOptions) {
   return card;
 }
 
+function normalizeCardName_(name) {
+  return String(name ?? '').normalize('NFKC').trim().toLowerCase()
+    .replace(/\s+/g, ' ').replace(/ ?\/\/ ?/g, '//');
+}
+
+function matchesCardName_(name, requestedName) {
+  const wanted = normalizeCardName_(requestedName);
+  const title = normalizeCardName_(name);
+  return wanted && (title === wanted || title.split('//').includes(wanted));
+}
+
 function checkPrinting_(card, requestedName) {
   const faces = card.card_faces ?? [];
   const invalid = () => { throw new Error('Scryfall のカード項目が不正です'); };
@@ -235,15 +243,18 @@ function checkPrinting_(card, requestedName) {
     }
     if (face.image_uris?.normal !== null && face.image_uris?.normal !== undefined && typeof face.image_uris.normal !== 'string') invalid();
   }
-  const normalize = name => name?.normalize('NFKC').trim().toLowerCase();
-  const wanted = normalize(requestedName);
-  if (!card.name?.trim() || ![card, ...faces].some(face =>
-    [face.name, face.printed_name].some(name => normalize(name) === wanted))) invalid();
+  if (!card.name?.trim() || !['name', 'printed_name'].some(key =>
+    matchesCardName_(card[key], requestedName) ||
+    faces.some(face => matchesCardName_(face[key], requestedName)) ||
+    (faces.length && faces.every(face => face[key]) &&
+      matchesCardName_(faces.map(face => face[key]).join(' // '), requestedName)))) invalid();
 }
 
 function checkBudget_(deadline, wait = 0) {
   if (Date.now() + wait >= deadline) throw new DraftError_('time-budget');
 }
+
+const SCRYFALL_INTERVAL_MS = 150;
 
 function retryDelay_(response, attempt) {
   const headers = response.getAllHeaders?.() || {};
@@ -253,11 +264,17 @@ function retryDelay_(response, attempt) {
   if (/^\d+$/.test(raw)) delay = Number(raw) * 1000;
   else if (/GMT$/i.test(raw)) delay = Date.parse(raw) - Date.now();
   if (delay > 60000) throw Object.assign(new Error('rate limited'), { status: 429 });
-  return delay >= 0 ? Math.max(150, delay) : Math.min(30000, 1000 * 2 ** attempt);
+  return delay >= 0 ? Math.max(SCRYFALL_INTERVAL_MS, delay) : Math.min(30000, 1000 * 2 ** attempt);
 }
 
 function fetchJsonWithRetry_(url, fetchOptions = {}, maxRetries = 5) {
-  const { deadline = Infinity, ...options } = fetchOptions;
+  const { deadline = Infinity, pacing, ...options } = fetchOptions;
+  // Pace consecutive searches as well as image lookups. Retries have their own backoff.
+  if (pacing?.sent) {
+    checkBudget_(deadline, SCRYFALL_INTERVAL_MS);
+    Utilities.sleep(SCRYFALL_INTERVAL_MS);
+  }
+  if (pacing) pacing.sent = true;
   const retries = maxRetries ?? 5;
   for (let attempt = 0; attempt <= retries; attempt++) {
     checkBudget_(deadline);
@@ -299,7 +316,7 @@ function fetchJsonWithRetry_(url, fetchOptions = {}, maxRetries = 5) {
 function getJoined(card, baseKey, printedKey) {
   if (Array.isArray(card.card_faces) && card.card_faces.length > 0) {
     const parts = card.card_faces.map(function(f) { return (f[printedKey] || f[baseKey] || '').toString(); });
-    return parts.join(' // ');
+    if (parts.some(Boolean)) return parts.join(' // ');
   }
   return (card[printedKey] || card[baseKey] || '').toString();
 }
@@ -310,11 +327,9 @@ function getJoined(card, baseKey, printedKey) {
  * @return {string} 画像URL
  */
 function getImageNormal(card) {
-  if (card.image_uris && card.image_uris.normal) return card.image_uris.normal;
-  if (Array.isArray(card.card_faces) && card.card_faces[0] && card.card_faces[0].image_uris && card.card_faces[0].image_uris.normal) {
-    return card.card_faces[0].image_uris.normal;
-  }
-  return '';
+  if (card?.image_uris?.normal) return card.image_uris.normal;
+  if (!Array.isArray(card?.card_faces)) return '';
+  return card.card_faces.find(face => face?.image_uris?.normal)?.image_uris.normal || '';
 }
 
 function findImageCardPreferEn(card, fetchOptions) {

@@ -10,6 +10,9 @@ const MANAGEMENT = ['ステータス', '確信度', '根拠・メモ', '更新�
 const VIDEO_KEYS = ['title', 'videoId', 'publishedAtUtc', 'publishedAtJst', 'url', 'thumbnailUrl', 'duration', 'episode'];
 const CARD_KEYS = ['order', 'imaNoUchi', 'presenter', 'cardNameJa', 'commander', 'commander2', 'relatedCard', 'theme', 'upperCompat'];
 const cardHeaders = HEADERS.slice(17);
+const draftHeaders = new Set([...HEADERS, ...MANAGEMENT]);
+const repairHeaders = new Set(HEADERS.slice(9));
+const editHeaders = new Set(HEADERS.slice(9, 17));
 
 export function draftRow(video, card, fields, updated) {
   const values = [...VIDEO_KEYS.map(key => video[key]), ...CARD_KEYS.map(key => card[key])];
@@ -20,11 +23,16 @@ export function draftRow(video, card, fields, updated) {
   };
 }
 
-export function repairItem(input, fields) {
-  const edits = input.fields ?? {};
-  if (Object.keys(edits).some(key => !HEADERS.slice(9, 17).includes(key))) {
+export function checkEdits(edits = {}) {
+  if (!edits || typeof edits !== 'object' || Array.isArray(edits) ||
+      Object.keys(edits).some(key => !editHeaders.has(key))) {
     throw new Error('修正入力の fields は J〜Q のみ指定できます');
   }
+}
+
+export function repairItem(input, fields) {
+  const edits = input.fields;
+  checkEdits(edits);
   const expectedCardName = input.expectedCardName ?? input.cardName;
   return { videoId: input.videoId, order: input.order, expectedCardName, fields: { ...edits, ...fields } };
 }
@@ -55,22 +63,33 @@ function validateCell(key, value) {
   if (typeof value === 'boolean' || Number.isFinite(value)) return;
   if (typeof value !== 'string' || value.length > 50000) throw new Error('不正なセル値です ' + key);
   if (key === 'ID') return validateId(value);
-  if (['Power', 'Toughness'].includes(key) && /^[+-]\d+$/.test(value)) return;
+  if (['Power', 'Toughness'].includes(key) && /^[+-]\d+(?: \/\/ (?:[+-]?\d+|\*)?)?$/.test(value)) return;
   if (key === 'オラクルテキスト' && /^[+-]\d+[:：]/.test(value)) return;
   if (/^[\s\u200b-\u200f\u2060]*[=+\-@\p{Cc}]/u.test(value)) throw new Error('不正なセル値です ' + key);
 }
 
-function validateKey(id, order, seen) {
+// Keep the same canonical decimal representation as GAS cardKey_.
+export function orderKey(order) {
+  const raw = String(order);
+  if (raw.length > 64) throw new Error('紹介順が不正です');
+  const canonical = raw.includes('.') ? raw.replace(/0+$/, '').replace(/\.$/, '') : raw;
+  if (!['string', 'number'].includes(typeof order) || !/^[1-9]\d*(?:\.\d+)?$/.test(raw) ||
+      Number(raw) > Number.MAX_SAFE_INTEGER || String(Number(raw)) !== canonical) {
+    throw new Error('紹介順が不正です');
+  }
+  return canonical;
+}
+
+export function validateKey(id, order, seen) {
   validateId(id);
-  if (!['number', 'string'].includes(typeof order) || !/^[1-9]\d*$/.test(String(order)) || !Number.isSafeInteger(Number(order))) throw new Error('紹介順が不正です');
-  const key = id + '/' + order;
+  const key = id + '/' + orderKey(order);
   if (seen.has(key)) throw new Error('動画IDと紹介順が重複しています');
   seen.add(key);
 }
 
 function validateCells(data, required, allowed) {
   if (!data || required.some(key => !Object.hasOwn(data, key)) ||
-      Object.keys(data).some(key => !allowed.includes(key))) throw new Error('29列契約の列不足または未知の列があります');
+      Object.keys(data).some(key => !allowed.has(key))) throw new Error('29列契約の列不足または未知の列があります');
   for (const [key, value] of Object.entries(data)) validateCell(key, value);
   for (const key of ['画像URL', 'Scryfall', '動画URL', 'サムネイルURL']) {
     if (Object.hasOwn(data, key)) httpsUrl(data[key]);
@@ -79,15 +98,18 @@ function validateCells(data, required, allowed) {
     if (typeof data[key] !== 'string' || !data[key].trim()) throw new Error('照合結果が不足しています ' + key);
   }
   if (!Number.isFinite(data.CMC) || data.CMC < 0) throw new Error('CMC が不正です');
+  if (Object.hasOwn(data, '紹介カード') && (typeof data.紹介カード !== 'string' || !data.紹介カード.trim())) {
+    throw new Error('紹介カードに変更先のカード名が必要です');
+  }
 }
 
 export function validateRows(rows) {
   if (!Array.isArray(rows) || !rows.length) throw new Error('下書き rows が空です');
   const seen = new Set();
   for (const row of rows) {
-    validateCells(row, HEADERS, [...HEADERS, ...MANAGEMENT]);
+    validateCells(row, HEADERS, draftHeaders);
     validateKey(row.ID, row.紹介順, seen);
-    for (const key of [...HEADERS.slice(0, 7), '紹介カード']) {
+    for (const key of HEADERS.slice(0, 7)) {
       if (typeof row[key] !== 'string' || !row[key].trim()) throw new Error('下書きの必須項目が空です ' + key);
     }
     if (row.確信度 !== undefined && row.確信度 !== '' &&
@@ -105,6 +127,6 @@ export function validateRepairs(repairs) {
       throw new Error('修正前の紹介カード名 expectedCardName が必要です');
     }
     validateKey(videoId, order, seen);
-    validateCells(fields, cardHeaders, HEADERS.slice(9));
+    validateCells(fields, cardHeaders, repairHeaders);
   }
 }

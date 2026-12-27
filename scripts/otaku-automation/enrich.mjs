@@ -1,8 +1,8 @@
 import { rename, writeFile } from 'node:fs/promises';
-import { checkPrepared, complete, fileInfo, guardOutputs, markIncomplete, readJson, withWorkspace } from './local-files.mjs';
-import { join } from 'node:path';
-import { createLookup } from './scryfall.mjs';
-import { draftRow, repairItem, validateId, validateRows, validateRepairs } from './schema.mjs';
+import { checkedPath, checkPrepared, complete, directory, fileInfo, guardOutputs, markIncomplete, readJson, withWorkspace } from './local-files.mjs';
+import { basename, dirname, join } from 'node:path';
+import { createLookup, validateLookupNames } from './scryfall.mjs';
+import { checkEdits, draftRow, repairItem, validateId, validateKey, validateRows, validateRepairs } from './schema.mjs';
 import { jst } from './rss.mjs';
 
 function tableRow(values, links = []) {
@@ -21,8 +21,19 @@ export async function enrich(input, out, lookup = createLookup()) {
     await checkPrepared(dir);
     const files = ['repairs.json', 'report.md', 'enriched.json'];
     await markIncomplete(dir, 'enrich');
-    const verify = await guardOutputs(dir, files);
-    const data = typeof input === 'function' ? await input() : input;
+    const verify = await guardOutputs(dir, [...files, 'meta.json']);
+    let verifyInput;
+    let data = input;
+    if (typeof input === 'string') {
+      const path = checkedPath(input);
+      const parent = await directory(dirname(path), false);
+      const canonical = value => value.normalize('NFC').toLowerCase();
+      if (canonical(parent) === canonical(dir) && files.includes(canonical(basename(path)))) {
+        throw new Error('入力と出力に別のファイルを指定してください');
+      }
+      verifyInput = await guardOutputs(parent, [basename(path)]);
+      data = await readJson(path);
+    } else if (typeof input === 'function') data = await input();
     if (data?.cards?.length) {
       validateId(data.video?.videoId);
       const meta = join(dir, 'meta.json');
@@ -31,6 +42,7 @@ export async function enrich(input, out, lookup = createLookup()) {
       }
     }
     const result = await buildArtifacts(data, stage, lookup);
+    await verifyInput?.();
     await verify();
     for (const file of files) await rename(join(stage, file), join(dir, file));
     await complete(dir, 'enrich');
@@ -38,12 +50,35 @@ export async function enrich(input, out, lookup = createLookup()) {
   });
 }
 
+function lookupNames(item, draft) {
+  return {
+    cardNameJa: item.cardNameJa ?? (draft ? undefined : item.cardName ?? item.expectedCardName),
+    cardNameEn: item.cardNameEn,
+  };
+}
+
 async function buildArtifacts(input, dir, lookup) {
-  const { video, cards = [], repairs: changes = [] } = input;
+  const { video, cards = [], repairs: changes = [] } = input ?? {};
   if (!Array.isArray(cards) || !Array.isArray(changes) || !(cards.length + changes.length)) {
     throw new Error('cards または repairs の配列が必要です');
   }
   if (cards.length && !video?.videoId) throw new Error('video に meta.json の内容を指定してください');
+  // Reject invalid targets before contacting Scryfall. The two actions have independent key spaces.
+  const draftKeys = new Set();
+  for (const card of cards) {
+    validateKey(video.videoId, card?.order, draftKeys);
+    validateLookupNames(lookupNames(card, true));
+  }
+  const repairKeys = new Set();
+  for (const item of changes) {
+    validateKey(item?.videoId, item?.order, repairKeys);
+    checkEdits(item.fields);
+    const names = lookupNames(item, false);
+    validateLookupNames(names);
+    if (item.fields?.紹介カード !== undefined && item.fields.紹介カード !== names.cardNameJa) {
+      throw new Error('紹介カードの修正名と照合する和名が一致しません');
+    }
+  }
   const updated = jst(new Date());
   const rows = [];
   const repairs = [];
@@ -54,17 +89,18 @@ async function buildArtifacts(input, dir, lookup) {
       '| 動画ID / 話数 | 順 | 出演者 | 入力名 | 照合結果（日 / 英） | CMC | 固有色 | 判定 | 確信度 | 根拠・メモ |',
       '|---|---:|---|---|---|---:|---|---|---|---|');
     const details = [];
+    const matches = new Map();
     for (const item of items) {
-      const cardNameJa = item.cardNameJa ?? (draft ? undefined : item.cardName ?? item.expectedCardName);
-      const { fields, method, warnings } = await lookup({ cardNameJa, cardNameEn: item.cardNameEn });
+      const names = lookupNames(item, draft);
+      const { cardNameJa } = names;
+      const key = JSON.stringify([cardNameJa, names.cardNameEn]);
+      if (!matches.has(key)) matches.set(key, await lookup(names));
+      const { fields, method, warnings } = matches.get(key);
       const source = draft ? video : item;
       const edits = item.fields ?? {};
       if (draft) {
         rows.push(draftRow(video, item, fields, updated));
       } else {
-        if (edits.紹介カード !== undefined && edits.紹介カード !== cardNameJa) {
-          throw new Error('紹介カードの修正名と照合する和名が一致しません');
-        }
         repairs.push(repairItem(item, fields));
       }
       report.push(tableRow([

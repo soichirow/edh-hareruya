@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { readArtifact, readJson } from './local-files.mjs';
+import { readArtifact } from './local-files.mjs';
 import { pathToFileURL } from 'node:url';
 import { check } from './rss.mjs';
 import { prepare } from './media.mjs';
@@ -35,7 +35,7 @@ export async function main([command, ...args]) {
   if (command === 'prepare') return prepare(positionals[0], values.out, {
     timestamps: values.timestamps, skipVideo: values['skip-video'],
   });
-  if (command === 'enrich') return enrich(() => readJson(positionals[0]), values.out);
+  if (command === 'enrich') return enrich(positionals[0], values.out);
   const data = input ? await readArtifact(positionals[0]) : {};
   return send(command, data, {
     dryRun: values['dry-run'], confirm: values.confirm,

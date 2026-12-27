@@ -13,7 +13,7 @@ const VIDEO_HEADER = ['タイトル', '動画ID', '公開日(UTC)', '公開日(J
  */
 function isOtakuCardVideo_(item) {
   const title = item?.snippet?.title;
-  if (typeof title !== 'string' || !title.includes('オタクカード')) return false;
+  if (typeof title !== 'string' || !title.normalize('NFKC').includes('オタクカード')) return false;
   if (item.status && item.status.privacyStatus !== 'public') return false;
   if (item.snippet.liveBroadcastContent && item.snippet.liveBroadcastContent !== 'none') return false;
   const stream = item.liveStreamingDetails;
@@ -49,15 +49,14 @@ function extractVideoRow_(item) {
  * @return {string} "HH:mm:ss" 形式
  */
 function convertISO8601ToTime(duration) {
-  const match = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
-  if (!match) return '';
-  const hours = parseInt(match[1] || 0, 10);
-  const minutes = parseInt(match[2] || 0, 10);
-  const seconds = parseInt(match[3] || 0, 10);
-  const hh = hours > 0 ? String(hours).padStart(2, '0') : '00';
-  const mm = String(minutes).padStart(2, '0');
-  const ss = String(seconds).padStart(2, '0');
-  return hh + ':' + mm + ':' + ss;
+  if (typeof duration !== 'string') return '';
+  const match = /^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.\d+)?S)?$/.exec(duration);
+  if (!match || !match.slice(2).some(Boolean)) return '';
+  const [, days = 0, hours = 0, minutes = 0, seconds = 0] = match;
+  const total = days * 86400 + hours * 3600 + minutes * 60 + Number(seconds);
+  if (!Number.isSafeInteger(total)) return '';
+  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
 }
 
 /**
@@ -248,6 +247,8 @@ function setupDailyVideoCheck() {
  * @return {number|string} 話数（見つからなければ空文字）
  */
 function extractEpisodeNumber_(title) {
-  const match = title.normalize('NFKC').match(/オタクカード(?:紹介)?\s*(\d+)/);
-  return match ? parseInt(match[1], 10) : '';
+  const match = title.normalize('NFKC').match(/オタクカード(?:紹介)?\s*(?:(SP)\s*[-‐‑–—−]?\s*)?[#第]?\s*(\d+)/i);
+  if (!match || !Number.isSafeInteger(Number(match[2]))) return '';
+  const number = Number(match[2]);
+  return match[1] ? 'SP-' + String(number).padStart(2, '0') : number;
 }

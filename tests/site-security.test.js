@@ -1,71 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { URLSearchParams } from 'node:url';
-import vm from 'node:vm';
 import { describe, it, expect, vi } from 'vitest';
 import * as utils from '../docs/card-utils.js';
 import { row, response } from './automation-fixtures.js';
 
-const html = readFileSync('docs/index.html', 'utf8');
+import { html, loadPage, moduleText } from './site-harness.js';
+
 const headers = readFileSync('docs/_headers', 'utf8');
-const moduleText = html.match(/<script type="module">([\s\S]+?)<\/script>/)[1];
-
-function element(tag) {
-  return {
-    tag, children: [], events: {}, style: {}, dataset: {}, hidden: true, value: '', firstChild: {},
-    classList: { add() {}, remove() {}, toggle() {} },
-    content: { cloneNode: () => element('template') },
-    setAttribute(name, value) { this[name] = value; },
-    getAttribute(name) { return this[name]; },
-    addEventListener(type, callback) { this.events[type] = callback; },
-    append(...items) { this.children.push(...items); },
-    appendChild(item) { this.append(item); },
-    replaceChildren(...items) { this.children = items; },
-  };
-}
-
-// Run the shipped module, with its actual utility imports and no external network.
-async function page({ saved = {}, data = [row], denied = false, quota = false } = {}) {
-  const nodes = new Map();
-  const get = key => {
-    if (!nodes.has(key)) nodes.set(key, element(key));
-    return nodes.get(key);
-  };
-  const elements = [];
-  const document = {
-    ...element('document'), documentElement: element('html'), head: element('head'),
-    getElementById: get, querySelector: get, querySelectorAll: () => [],
-    createDocumentFragment: () => element('fragment'),
-    createElement: tag => {
-      const node = element(tag);
-      elements.push(node);
-      return node;
-    },
-  };
-  const context = {
-    document, window: {}, utils, bootstrap: { Modal: class { show() {} } },
-    location: { search: '?lang=constructor', reload: vi.fn() },
-    fetch: vi.fn(async () => response(data)), URLSearchParams, AbortSignal: globalThis.AbortSignal,
-    setTimeout: vi.fn(), clearTimeout: vi.fn(),
-  };
-  const storage = {
-    getItem: key => saved[key] ?? null,
-    setItem(key, value) {
-      if (quota) throw new Error('quota');
-      saved[key] = value;
-    },
-    removeItem(key) { delete saved[key]; },
-  };
-  // The imported default refers to the outer globalThis. Inject only the storage boundary.
-  context.utils = { ...utils, safeStorage: () => utils.safeStorage(() => {
-    if (denied) throw new Error('disabled');
-    return storage;
-  }) };
-  const source = moduleText.replace(/import\s*\{([\s\S]*?)\}\s*from\s*'\.\/card-utils\.js[^']*';/,
-    (_, names) => 'const {' + names.replace(/\s+as\s+/g, ':') + '} = utils;');
-  await vm.runInNewContext('(async () => {' + source + '})()', context, { timeout: 1000 });
-  return { ...context, get, elements, scripts: document.head.children };
-}
+const page = ({ data = [row], ...options } = {}) =>
+  loadPage({ ...options, reload: vi.fn(), fetch: vi.fn(async () => response(data)) });
 
 describe('公開画面のセキュリティ', () => {
   it('全インラインコードのハッシュが CSP と一致し、外部 JS/CSS と外部リンクを制約する', () => {
@@ -152,11 +95,12 @@ describe('公開画面のセキュリティ', () => {
     });
 
   it('API 破損時は正常なキャッシュを維持し、キャッシュも破損していれば再試行を表示する', async () => {
-    const saved = { 'edh-cards-cache': JSON.stringify([row]) };
+    const raw = JSON.stringify({ savedAt: Date.now(), rows: [row] });
+    const saved = { 'edh-cards-cache': raw };
     const cached = await page({ saved, data: { ok: false } });
     expect(cached.get('stat').textContent).toContain('1 / 全1');
     expect(cached.get('updateStatus').textContent).toContain('エラー');
-    expect(saved['edh-cards-cache']).toBe(JSON.stringify([row]));
+    expect(saved['edh-cards-cache']).toBe(raw);
     const noCache = await page({ saved: { 'edh-cards-cache': 'bad' }, data: [null] });
     const retry = noCache.elements.find(el => el.textContent === '再試行');
     retry.events.click();

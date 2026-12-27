@@ -1,5 +1,5 @@
 import process from 'node:process';
-import { contentUrl, validateId, validateRows, validateRepairs } from './schema.mjs';
+import { contentUrl, orderKey, validateId, validateRows, validateRepairs } from './schema.mjs';
 
 const GAS_ERRORS = {
   invalid_json: '送信したJSONの形式が不正です',
@@ -14,20 +14,25 @@ const GAS_ERRORS = {
   draft_changed: '下書きの対象が変わりました。再確認してください',
   lock_timeout: 'シートの更新ロックを取得できませんでした',
   row_limit: '公開APIの3000行上限に達するため停止しました',
+  property_limit: 'GASの保存容量が不足しています。管理ハッシュと空き容量を確認してください',
   operation_failed: '処理結果が不明です。再送せずシートを照合してください',
 };
 
 function validateExpectedKeys(keys, videoId) {
-  if (!Array.isArray(keys) || !keys.length || new Set(keys).size !== keys.length) {
+  if (!Array.isArray(keys) || !keys.length) {
     throw new Error('--expected-keys に重複のない対象キーを指定してください');
   }
+  const canonical = new Set();
   for (const key of keys) {
     // --all can include existing non-YouTube keys for special episodes.
-    const match = typeof key === 'string' && /^([\w][\w-]{0,63}|-[\w-]{10}):([1-9]\d*)$/.exec(key);
-    if (!match || !Number.isSafeInteger(Number(match[2])) || (videoId && videoId !== match[1])) {
+    const match = typeof key === 'string' && /^(\w[\w-]{0,63}|-[\w-]{10}):([1-9]\d*(?:\.\d+)?)$/.exec(key);
+    if (!match || (videoId && videoId !== match[1])) {
       throw new Error('--expected-keys は対象の動画ID:紹介順をカンマで区切って指定してください');
     }
+    canonical.add(match[1] + ':' + orderKey(match[2]));
   }
+  if (canonical.size !== keys.length) throw new Error('--expected-keys に重複のない対象キーを指定してください');
+  return [...canonical];
 }
 
 function payloadFor(command, data, { confirm, dryRun, videoId, all, expectedKeys }) {
@@ -39,7 +44,7 @@ function payloadFor(command, data, { confirm, dryRun, videoId, all, expectedKeys
     if (confirm !== true && dryRun !== true) throw new Error('公開には --confirm が必要です');
     if ((videoId !== undefined) === (all === true)) throw new Error('--video-id または --all のどちらか一方が必要です');
     if (videoId !== undefined) validateId(videoId);
-    if (expectedKeys !== undefined) validateExpectedKeys(expectedKeys, videoId);
+    if (expectedKeys !== undefined) expectedKeys = validateExpectedKeys(expectedKeys, videoId);
     return { action: 'publish_draft', approved: true, videoId, all, expectedKeys };
   }
   if (command === 'repair-cards') {
@@ -83,12 +88,13 @@ function checkedResult(result, payload) {
   };
   const updated = count('updated');
   if (payload.repairs) {
-    const keys = new Set(payload.repairs.map(item => item.videoId + ':' + item.order));
+    const keys = new Set(payload.repairs.map(item => item.videoId + ':' + orderKey(item.order)));
     for (const name of ['notFound', 'conflicts']) {
       if (!Array.isArray(result[name])) uncertain();
       for (const item of result[name]) {
-        if (typeof item?.videoId !== 'string' || !['string', 'number'].includes(typeof item.order) ||
-            !keys.delete(item.videoId + ':' + item.order)) uncertain();
+        let key;
+        try { key = orderKey(item?.order); } catch { uncertain(); }
+        if (typeof item?.videoId !== 'string' || !keys.delete(item.videoId + ':' + key)) uncertain();
       }
     }
     const skipped = result.skipped === undefined ? 0 : count('skipped');
@@ -104,12 +110,13 @@ function checkedResult(result, payload) {
     return { inserted, updated, skipped, total };
   }
   const ids = result.videoIds;
+  const allowedIds = payload.expectedKeys && new Set(payload.expectedKeys.map(key => key.split(':')[0]));
   if ((payload.expectedKeys && total !== payload.expectedKeys.length) || !Array.isArray(ids) ||
       new Set(ids).size !== ids.length || ids.length > inserted + updated ||
       (inserted + updated > 0 && !ids.length) ||
       ids.some(id => typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) ||
         (payload.videoId && id !== payload.videoId) ||
-        (payload.expectedKeys && !payload.expectedKeys.some(key => key.startsWith(id + ':'))))) uncertain();
+        (allowedIds && !allowedIds.has(id)))) uncertain();
   return { inserted, updated, skipped };
 }
 

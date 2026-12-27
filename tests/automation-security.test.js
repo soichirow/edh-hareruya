@@ -189,7 +189,7 @@ describe('ローカル境界', () => {
   });
 
   it('引数終端と環境を分離し、取得時の署名付き URL を保存しない', async () => {
-    const bin = join(root, 'test-tool');
+    const bin = join(root, 'test-tool.cjs');
     const source = [
       '#!/usr/bin/env node',
       "const fs = require('node:fs');",

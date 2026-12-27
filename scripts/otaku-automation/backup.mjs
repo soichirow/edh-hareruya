@@ -26,9 +26,13 @@ function tableFrom(source) {
 }
 
 function validTable(table) {
-  return Array.isArray(table) && table.length > 0 &&
-    table.every(row => Array.isArray(row) && row.length === HEADERS.length && row.every(validCell)) &&
-    HEADERS.every((header, i) => header === table[0][i]);
+  if (!Array.isArray(table) || !table.length) return false;
+  // Array.every skips holes. A missing cell must never become null on export.
+  for (const row of table) {
+    if (!Array.isArray(row) || row.length !== HEADERS.length) return false;
+    for (let i = 0; i < row.length; i++) if (!validCell(row[i])) return false;
+  }
+  return HEADERS.every((header, i) => header === table[0][i]);
 }
 
 export function snapshot(source) {
@@ -41,19 +45,25 @@ export function snapshot(source) {
   };
 }
 
-export function restoreCopy(backup) {
-  if (backup?.format !== FORMAT || !validTable(backup.values) ||
+function verifiedValues(backup) {
+  if (backup?.format !== FORMAT || typeof backup.createdAt !== 'string' ||
+      !Number.isFinite(Date.parse(backup.createdAt)) || new Date(backup.createdAt).toISOString() !== backup.createdAt ||
+      !validTable(backup.values) ||
       backup.columns !== HEADERS.length || backup.rows !== backup.values.length - 1 ||
       backup.sha256 !== digest(backup.values)) {
     throw new Error('スナップショットの形式、行数、列数またはチェックサムが一致しません');
   }
-  return backup.values.map(row => [...row]);
+  return backup.values;
+}
+
+export function restoreCopy(backup) {
+  return verifiedValues(backup).map(row => [...row]);
 }
 
 // Coordinates are positional: after a missing row, later cells may also differ.
 // Neither an old nor a new cell value is included in the report.
 export function compare(backup, source) {
-  const expected = restoreCopy(backup);
+  const expected = verifiedValues(backup);
   const actual = tableFrom(source);
   const locations = [];
   let changedCells = 0;

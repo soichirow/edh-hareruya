@@ -53,5 +53,6 @@ export function createDoGet(globals) {
 }
 
 export function createGasRuntime(globals) {
-  return load(['app/doGet.js', 'draft.js', 'youtube.js', 'scryfall.js', 'app/OnOpen.js'], { LockService: createMockLockService(), ...globals });
+  return load(['app/doGet.js', 'draft.js', 'draft-store.js', 'youtube.js', 'scryfall.js', 'app/OnOpen.js'],
+    { LockService: createMockLockService(), ...globals });
 }

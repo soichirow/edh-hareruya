@@ -2,11 +2,28 @@ import { URLSearchParams } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const headers = { 'User-Agent': 'OtakuCardSync/1.0 (https://commander-hareruya.so1ro.com/)', Accept: 'application/json' };
-const image = card => card?.image_uris?.normal || card?.card_faces?.[0]?.image_uris?.normal || '';
+const image = card => card?.image_uris?.normal ||
+  card?.card_faces?.find(face => face.image_uris?.normal)?.image_uris.normal || '';
+
+const normalizeName = name => String(name ?? '').normalize('NFKC').trim().toLowerCase()
+  .replace(/\s+/g, ' ').replace(/ ?\/\/ ?/g, '//');
+
+// Compare full names or one exact face, never a substring of another card.
+function nameMatch(card, key, input) {
+  const wanted = normalizeName(input);
+  const faces = card.card_faces ?? [];
+  const parts = faces.map(face => normalizeName(face[key]));
+  const title = normalizeName(card[key]);
+  if (title === wanted || (parts.length && parts.every(Boolean) && parts.join('//') === wanted)) return 'whole';
+  const face = parts.indexOf(wanted);
+  const index = face >= 0 ? face : title.split('//').indexOf(wanted);
+  return index < 0 ? null : index;
+}
 
 function checkPrinting(card) {
-  const faces = card.card_faces ?? [];
   const invalid = () => { throw new Error('Scryfall のカード項目が不正です'); };
+  if (!card || (card.cmc !== undefined && (!Number.isFinite(card.cmc) || card.cmc < 0))) invalid();
+  const faces = card.card_faces ?? [];
   if (!Array.isArray(faces)) invalid();
   for (const face of [card, ...faces]) {
     if (!face || typeof face !== 'object' || Array.isArray(face)) invalid();
@@ -24,10 +41,19 @@ function checkPrinting(card) {
 
 export function cardFields(card, inputJa, imageCard) {
   checkPrinting(card);
-  const faces = card.card_faces?.length ? card.card_faces : [card];
-  const join = (key, printed) => faces.map(face => face[printed] || face[key] || '').join(' // ');
+  return printingFields(card, inputJa, imageCard);
+}
+
+function printingFields(card, inputJa, imageCard) {
+  const faces = card.card_faces ?? [];
+  const join = (key, printed = key) => {
+    const parts = faces.map(face => face[printed] || face[key] || '');
+    return parts.some(Boolean) ? parts.join(' // ') : card[printed] || card[key] || '';
+  };
+  const japanese = faces.length && faces.every(face => face.printed_name)
+    ? join('printed_name') : card.printed_name;
   return {
-    'カード名 (日本語)': card.lang === 'en' ? inputJa : card.printed_name || inputJa,
+    'カード名 (日本語)': card.lang === 'en' ? inputJa : japanese || inputJa,
     'カード名 (英語)': card.name,
     マナコスト: join('mana_cost'),
     カードタイプ: join('type_line', 'printed_type_line'),
@@ -35,7 +61,7 @@ export function cardFields(card, inputJa, imageCard) {
     Power: join('power'),
     Toughness: join('toughness'),
     Colors: (card.colors ?? [...new Set(faces.flatMap(face => face.colors ?? []))]).join(','),
-    'Color Identity': (card.color_identity ?? []).join(','),
+    'Color Identity': (card.color_identity ?? [...new Set(faces.flatMap(face => face.color_identity ?? []))]).join(','),
     画像URL: image(imageCard) || image(card),
     Scryfall: card.scryfall_uri ?? '',
     CMC: card.cmc ?? '',
@@ -49,6 +75,13 @@ function retryDelay(response, attempt) {
     /GMT$/i.test(raw) ? Date.parse(raw) - Date.now() : 0;
   if (ms > 60000) throw Object.assign(new Error('Scryfall の待機指示が長いため停止しました'), { status: 429 });
   return Math.max(fallback, ms || 0);
+}
+
+export function validateLookupNames({ cardNameJa, cardNameEn }) {
+  if (typeof cardNameJa !== 'string' || (cardNameEn !== null && cardNameEn !== undefined && typeof cardNameEn !== 'string')) {
+    throw new Error('カード名を文字列で指定してください');
+  }
+  if (!cardNameJa.trim()) throw new Error('cardNameJa が必要です');
 }
 
 export function createLookup(fetchFn = fetch, wait = sleep) {
@@ -85,12 +118,9 @@ export function createLookup(fetchFn = fetch, wait = sleep) {
   }
 
   return async function lookup({ cardNameJa, cardNameEn }) {
-    if (typeof cardNameJa !== 'string' || (cardNameEn !== null && cardNameEn !== undefined && typeof cardNameEn !== 'string')) {
-      throw new Error('カード名を文字列で指定してください');
-    }
+    validateLookupNames({ cardNameJa, cardNameEn });
     const ja = cardNameJa.trim();
     const en = cardNameEn?.trim();
-    if (!ja) throw new Error('cardNameJa が必要です');
     const attempts = [
       ['日本語完全一致', 'search', {
         q: '!"' + ja.replaceAll('"', '\\"') + '" lang:ja', unique: 'prints', order: 'released', dir: 'desc',
@@ -102,21 +132,32 @@ export function createLookup(fetchFn = fetch, wait = sleep) {
       const card = await request(path, params);
       if (!card) continue;
       if (card.object !== 'card' || typeof card.name !== 'string' || !card.name.trim()) throw new Error('Scryfall のカード名が不明です');
+      checkPrinting(card);
+      const jaMatch = nameMatch(card, 'printed_name', ja);
+      const enMatch = en ? nameMatch(card, 'name', en) : null;
+      if ((params.exact && enMatch === null) ||
+          (path === 'search' && jaMatch === null && !(card.lang === 'en' && enMatch !== null))) {
+        throw new Error('Scryfall の完全一致検索で入力と異なるカードが返されました');
+      }
       let english;
       if (card.lang !== 'en') {
         try {
           const candidate = await request('named', { exact: card.name });
-          if (candidate?.lang === 'en' && candidate.name === card.name) english = candidate;
+          if (candidate?.lang === 'en' && candidate.name === card.name) {
+            checkPrinting(candidate);
+            english = candidate;
+          }
         } catch (error) {
           if (error.status === 429) throw error;
           // Keep the verified printing if only the optional image lookup failed.
         }
       }
-      const fields = cardFields(card, ja, english);
+      const fields = printingFields(card, ja, english);
       const warnings = [];
       if (params.fuzzy) warnings.push('あいまい一致を目視確認');
-      if (fields['カード名 (日本語)'] !== ja) warnings.push('入力和名と不一致');
-      if (en && en.toLowerCase() !== card.name.toLowerCase()) warnings.push('入力英名と不一致');
+      if (jaMatch === null && (path === 'search' || card.lang !== 'en')) warnings.push('入力和名と不一致');
+      if (en && enMatch === null) warnings.push('入力英名と不一致');
+      if (Number.isInteger(jaMatch) && Number.isInteger(enMatch) && jaMatch !== enMatch) warnings.push('入力日英名の面が不一致');
       if (card.lang !== 'en' && !image(english)) warnings.push('英語画像なし');
       return { fields, method, warnings };
     }

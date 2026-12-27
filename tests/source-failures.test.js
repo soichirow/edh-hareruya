@@ -141,7 +141,7 @@ describe('Scryfall の障害', () => {
     expect(db._data[7][26]).toBe('');
   });
 
-  it.each(['待機直前', '応答直後', 'ロック取得直後'])('5分の予算を超える場合は更新前に止まる（%s）', kind => {
+  it.each(['待機直前', '応答直後', '画像取得直前', 'ロック取得直後'])('5分の予算を超える場合は更新前に止まる（%s）', kind => {
     let time = 0;
     const { gas, UrlFetchApp, db, Utilities, LockService } = runtime([pending()], {
       Date: class extends Date { static now() { return time; } },
@@ -150,6 +150,7 @@ describe('Scryfall の障害', () => {
     UrlFetchApp.fetch = (...args) => {
       if (kind === '待機直前') time = 299000;
       if (kind === '応答直後') time = 300000;
+      if (kind === '画像取得直前') time = 299850;
       return fetch(...args);
     };
     if (kind === '待機直前') UrlFetchApp._addResponse(429, {}, { 'Retry-After': '5' });
@@ -158,7 +159,8 @@ describe('Scryfall の障害', () => {
     if (kind === 'ロック取得直後') LockService.getScriptLock().waitLock = () => { time = 300000; };
     expect(gas.fetchMtgCardDataJa()).toMatchObject({ aborted: 'time-budget', succeeded: 0 });
     expect(UrlFetchApp._urls).toHaveLength(kind === 'ロック取得直後' ? 2 : 1);
-    expect(Utilities._sleeps).toEqual([]);
+    // Only the lock case can afford the second request and its preceding wait.
+    expect(Utilities._sleeps).toEqual(kind === 'ロック取得直後' ? [150] : []);
     expect(db._data[1]).toEqual(pending());
   });
 });

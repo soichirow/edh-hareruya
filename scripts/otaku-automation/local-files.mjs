@@ -122,7 +122,7 @@ export async function readJson(value) {
     file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const info = await file.stat();
     if (!info.isFile() || info.nlink !== 1 || info.size > 64 * 1024 * 1024) throw invalidPath();
-    const data = JSON.parse(await file.readFile('utf8'));
+    const data = JSON.parse((await file.readFile('utf8')).replace(/^\uFEFF/, ''));
     if (!data || typeof data !== 'object') throw invalidPath();
     return data;
   } catch {

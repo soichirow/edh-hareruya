@@ -1,5 +1,6 @@
 import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { parseCmc } from '../../docs/card-utils.js';
 import { contentUrl, HEADERS, httpsUrl, validateId } from './schema.mjs';
 
 export const FEED = 'https://www.youtube.com/feeds/videos.xml?channel_id=UC1l7GtlvAmCOXRlxjImbWvw';
@@ -10,22 +11,39 @@ export function jst(date) {
     .replaceAll('-', '/').replace('T', ' ');
 }
 
+function episodeNumber(title) {
+  const match = title.normalize('NFKC').match(/オタクカード(?:紹介)?\s*(?:(SP)\s*[-‐‑–—−]?\s*)?[#第]?\s*(\d+)/i);
+  if (!match || !Number.isSafeInteger(Number(match[2]))) return '';
+  const number = Number(match[2]);
+  return match[1] ? 'SP-' + String(number).padStart(2, '0') : number;
+}
+
 export function videoFields(title, id, date) {
   validateId(id);
-  const episode = title.normalize('NFKC').match(/オタクカード(?:紹介)?\s*(\d+)/);
+  if (typeof title !== 'string' || !title.trim() || !Number.isFinite(date?.getTime?.())) {
+    throw new Error('動画のタイトルまたは公開日が不正です');
+  }
   return {
     title,
     publishedAtUtc: date.toISOString().replace('.000Z', 'Z'),
     publishedAtJst: jst(date),
     url: 'https://www.youtube.com/watch?v=' + id,
-    episode: episode ? Number(episode[1]) : '',
+    episode: episodeNumber(title),
   };
 }
 
 function xmlText(value) {
   const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
   return value.replace(/&(amp|lt|gt|quot|apos|#x[\da-fA-F]+|#\d+);/g,
-    (_, key) => entities[key] ?? String.fromCodePoint(Number(key.slice(1).replace(/^x/, '0x'))));
+    (_, key) => {
+      if (entities[key]) return entities[key];
+      const code = Number(key.slice(1).replace(/^x/, '0x'));
+      if (!Number.isInteger(code) || (code < 32 && ![9, 10, 13].includes(code)) ||
+          (code >= 0xd800 && code <= 0xdfff) || code === 0xfffe || code === 0xffff || code > 0x10ffff) {
+        throw new Error('YouTube RSS の文字参照が不正です');
+      }
+      return String.fromCodePoint(code);
+    });
 }
 
 export function parseFeed(xml) {
@@ -45,7 +63,7 @@ export function parseFeed(xml) {
     if (!rawTitle) throw new Error('YouTube RSS のタイトルが不正です');
     const title = xmlText(rawTitle);
     if (/<yt:liveBroadcastContent>\s*(?:live|upcoming)\s*<|<yt:privacyStatus>\s*(?:private|unlisted)\s*</.test(entry)) continue;
-    if (!title.includes('オタクカード')) continue;
+    if (!title.normalize('NFKC').includes('オタクカード')) continue;
     const id = entry.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1].trim();
     const date = new Date(entry.match(/<published>([^<]+)<\/published>/)?.[1]);
     if (!id || !Number.isFinite(date.getTime())) throw new Error('RSS の動画IDまたは公開日を確認してください');
@@ -55,32 +73,43 @@ export function parseFeed(xml) {
 }
 
 const blank = value => !String(value ?? '').trim();
+const missingText = value => typeof value !== 'string' || !value.trim();
+
+const slotFields = HEADERS.slice(9).filter(key => key !== '紹介カード');
+function isEmptySlot(row) {
+  return slotFields.every(key => row[key] === undefined || row[key] === null || row[key] === '' || (key === '今のうちだぞ' && row[key] === false));
+}
 
 export function compareVideos(videos, rows) {
-  if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' ||
-    !('ID' in row) || !('紹介カード' in row))) throw new Error('公開APIの列を確認してください');
-  if (rows.length >= 3000) throw new Error('公開APIが3000行上限に達したため全件の判定ができません');
+  if (Array.isArray(rows) && rows.length >= 3000) throw new Error('公開APIが3000行上限に達したため全件の判定ができません');
+  if (!Array.isArray(rows)) throw new Error('公開APIの列を確認してください');
   const groups = new Map();
   const incompleteRows = [];
   for (const row of rows) {
+    if (!row || typeof row !== 'object' || !Object.hasOwn(row, 'ID') || !Object.hasOwn(row, '紹介カード')) {
+      throw new Error('公開APIの列を確認してください');
+    }
     const id = String(row.ID ?? '').trim();
-    if (!id && blank(row.紹介カード) && blank(row.動画タイトル)) continue;
+    const empty = blank(row.紹介カード);
+    if (!id && empty && blank(row.動画タイトル) && isEmptySlot(row)) continue;
     if (!id) throw new Error('公開APIに動画IDのない行があります');
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(row);
-    if (blank(row.紹介カード)) continue;
-    const missingFields = ['画像URL', 'CMC', 'カード名 (英語)'].filter(field => blank(row[field]));
+    if (!groups.has(id)) groups.set(id, { first: row, rowCount: 0, unentered: true });
+    const group = groups.get(id);
+    group.rowCount++;
+    group.unentered &&= empty && isEmptySlot(row);
+    if (empty) continue;
+    const missingFields = [];
+    if (missingText(row.画像URL)) missingFields.push('画像URL');
+    if (!Number.isFinite(parseCmc(row.CMC))) missingFields.push('CMC');
+    if (missingText(row['カード名 (英語)'])) missingFields.push('カード名 (英語)');
     if (missingFields.length) incompleteRows.push({
       episode: row.話数 ?? '', videoId: id, order: row.紹介順 ?? '',
       presenter: row.プレゼンター ?? '', cardName: row.紹介カード, missingFields,
     });
   }
   const unenteredVideos = [];
-  for (const [id, group] of groups) {
-    if (group.every(row => blank(row.紹介カード))) {
-      const first = group[0];
-      unenteredVideos.push({ id, title: first.動画タイトル ?? '', episode: first.話数 ?? '', rowCount: group.length });
-    }
+  for (const [id, { first, rowCount, unentered }] of groups) {
+    if (unentered) unenteredVideos.push({ id, title: first.動画タイトル ?? '', episode: first.話数 ?? '', rowCount });
   }
   return { newVideos: videos.filter(video => !groups.has(video.id)), unenteredVideos, incompleteRows };
 }
@@ -120,7 +149,7 @@ export async function check(fetchFn = fetch, api = process.env.OTAKU_API_URL || 
   if (Array.isArray(rows) && rows.length >= 3000) throw new Error('公開APIが3000行上限に達したため全件の判定ができません');
   if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' ||
       Object.keys(row).length !== HEADERS.length || HEADERS.some(key => !Object.hasOwn(row, key)) ||
-      Object.values(row).some(value => value !== null && !['string', 'boolean', 'number'].includes(typeof value)))) {
+      Object.values(row).some(value => value !== null && typeof value !== 'string' && typeof value !== 'boolean' && !Number.isFinite(value)))) {
     throw new Error('公開APIの29列を確認してください');
   }
   return compareVideos(videos, rows);

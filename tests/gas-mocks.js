@@ -156,12 +156,13 @@ export function createMockUtilities() {
     _sleeps: sleeps,
     DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
     computeDigest: (algorithm, data, encoding) => createHash(algorithm).update(data, encoding).digest(),
-    base64EncodeWebSafe: bytes => bytes.toString('base64url'),
+    base64EncodeWebSafe: bytes => bytes.toString('base64url').padEnd(4 * Math.ceil(bytes.length / 3), '='),
     sleep: (ms) => { sleeps.push(ms); },
     formatDate: (date, tz, fmt) => {
       if (tz !== 'Asia/Tokyo') throw new Error('JST 以外のタイムゾーンです');
       const iso = new Date(date.getTime() + 9 * 3600000).toISOString();
       if (fmt === 'yyyy-MM-dd') return iso.slice(0, 10);
+      if (fmt === 'HH:mm:ss') return iso.slice(11, 19);
       return iso.slice(0, 19).replaceAll('-', '/').replace('T', ' ');
     },
   };
@@ -181,6 +182,7 @@ export function createMockContentService() {
 
 export function createMockPropertiesService(values = {}) {
   const properties = {
+    getProperties: () => ({ ...values }),
     getProperty: key => values[key] ?? null,
     setProperty: (key, value) => { values[key] = value; },
     setProperties: updates => { Object.assign(values, updates); },

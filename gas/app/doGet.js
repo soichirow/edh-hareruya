@@ -4,7 +4,7 @@ const LOG_SHEET_NAME = 'アクセスログ';
 // Never expose an extra column or a raw exception through the anonymous API.
 function doGet(e) {
   try {
-    const json = fetchDatabaseJson(e?.parameter?.limit ?? 3000);
+    const json = fetchDatabaseJson(e?.parameter?.limit ?? PUBLIC_ROW_LIMIT);
     logAccess_();
     return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
   } catch (error) {
@@ -46,11 +46,28 @@ function logAccess_() {
 function fetchDatabaseJson(limit = 1000) {
   if (!['number', 'string'].includes(typeof limit) || !/^-?\d+$/.test(String(limit)) ||
       !Number.isSafeInteger(Number(limit))) throw new DraftError_('invalid_input');
-  const max = Math.max(1, Math.min(Number(limit), 3000));
+  const max = Math.max(1, Math.min(Number(limit), PUBLIC_ROW_LIMIT));
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DB_SHEET_NAME);
   checkHeaders_(sheet, DB_HEADERS);
   const count = Math.min(sheet.getLastRow() - 1, max);
   if (count < 1) return '[]';
   const values = sheet.getRange(2, 1, count, DB_HEADERS.length).getValues();
-  return JSON.stringify(values.map(row => Object.fromEntries(DB_HEADERS.map((header, i) => [header, row[i]]))));
+  const headers = DB_HEADERS;
+  // Reuse the same 29-column object shape instead of adding each key from scratch on every row.
+  const emptyRecord = Object.fromEntries(headers.map(header => [header, '']));
+  const dates = new Map();
+  const durations = new Map();
+  function formatOnce(value, cache, pattern) {
+    const time = value.getTime();
+    if (!cache.has(time)) cache.set(time, Utilities.formatDate(value, 'Asia/Tokyo', pattern));
+    return cache.get(time);
+  }
+  return JSON.stringify(values.map(row => {
+    const record = { ...emptyRecord };
+    for (let i = 0; i < headers.length; i++) record[headers[i]] = row[i];
+    // Preserve the public time formats even if Sheets auto-converted input strings.
+    if (isSheetDate_(row[3])) record[headers[3]] = formatOnce(row[3], dates, 'yyyy/MM/dd HH:mm:ss');
+    if (isSheetDate_(row[6])) record[headers[6]] = formatOnce(row[6], durations, 'HH:mm:ss');
+    return record;
+  }));
 }
