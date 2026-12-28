@@ -34,89 +34,306 @@
     "author": { "@type": "Person", "name": "そういちろう", "url": "https://so1ro.com/" }
   }
   </script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>☀️</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='4' y='1' width='16' height='22' rx='3' fill='%2390380e'/%3E%3Cpath stroke='white' stroke-width='2' d='M7 6h10M7 15h10M7 18h6'/%3E%3C/svg%3E">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
     :root {
-      --hr-orange: #E8740C;
-      --hr-orange-light: #F5A623;
-      --hr-orange-bg: #FFF8F0;
-      --hr-dark: #2D2926;
+      --page: #fbfaf8;
+      --surface: #fff;
+      --ink: #27221f;
+      --muted: #655f59;
+      --line: #918982;
+      --accent: #90380e;
+      --soft: #f2ebe4;
+      --focus: #075fc5;
       --hr-warm-gray: #F5F0EB;
       --hr-border: #E8D5C4;
       --card-radius: 10px;
     }
     [data-bs-theme="dark"] {
-      --hr-orange-bg: #1a1410;
+      --page: #191715;
+      --surface: #252321;
+      --ink: #f6f3ee;
+      --muted: #c2bbb4;
+      --line: #837b74;
+      --accent: #ffb180;
+      --soft: #3a3028;
+      --focus: #83ccff;
       --hr-warm-gray: #2a2520;
       --hr-border: #4a3f35;
-      --hr-dark: #1a1410;
     }
     body {
-      background: var(--hr-orange-bg);
+      background: var(--page);
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
     }
+    main, #filterOffcanvas, #cardModal { color: var(--ink); }
+    :where(main, #cardModal) a { color: var(--accent); text-underline-offset: 3px; }
+    :where(main, #cardModal) a:hover { text-decoration-thickness: 2px; }
+    :is(header, main, footer, #cardModal, #filterOffcanvas) :focus-visible,
+    #colorBox .btn-check:focus-visible + label {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+    .btn-close {
+      --bs-btn-close-white-filter: none;
+      --bs-btn-close-color: var(--muted);
+      --bs-btn-close-opacity: 1;
+      display: grid;
+      place-items: center;
+      background: none;
+    }
+    .btn-close::before {
+      content: "";
+      width: .875rem;
+      height: .875rem;
+      background: currentColor;
+      mask: var(--bs-btn-close-bg) center / contain no-repeat;
+    }
+    .icon {
+      width: 1.25rem;
+      height: 1.25rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
     /* ヘッダー */
-    .site-header {
-      background: linear-gradient(135deg, var(--hr-orange), var(--hr-orange-light));
+    .site-header { background: #90380e; color: #fff; --focus: #fff; }
+    .site-heading {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      column-gap: 1rem;
+      padding-block: .5rem;
     }
-    .site-header a { color: rgba(255,255,255,0.85); }
-    .site-header a:hover { color: #fff; }
-    /* カード */
-    .card {
-      border-radius: var(--card-radius);
-      overflow: hidden;
-      border-color: var(--hr-border);
-      transition: transform 0.2s, box-shadow 0.2s;
+    #siteTitle { font-size: clamp(1rem, 1.65vw, 1.25rem); font-weight: 650; line-height: 1.4; margin: 0; }
+    #unofficialBadge { color: #ffede4; font-size: .8125rem; }
+    .header-actions { display: flex; align-items: center; gap: .5rem; }
+    .header-actions > * {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.25rem;
+      padding: 0 .375rem;
+      background: none;
+      border: 0;
+      color: inherit;
+      font-size: .875rem;
+      text-underline-offset: 3px;
     }
-    [data-bs-theme="dark"] .card { background: var(--hr-warm-gray); border-color: var(--hr-border); }
-    .card:hover { transform: translateY(-3px); box-shadow: 0 6px 20px rgba(0,0,0,0.12); }
-    .card-img-top { background: #f3f4f6; cursor: pointer; border-radius: var(--card-radius) var(--card-radius) 0 0; }
-    .card-title a { color: inherit; text-decoration: none; }
-    .card-title a:hover { text-decoration: underline; text-underline-offset: 2px; }
-    .meta a { text-decoration: none; color: var(--hr-orange); }
-    .meta a:hover { text-decoration: underline; }
-    .store-link { display: inline-flex; color: inherit !important; opacity: 0.55; vertical-align: -2px; }
-    .store-link:hover { opacity: 1; }
-    .store-link svg { width: 13px; height: 13px; }
-    /* マナシンボル */
-    .mana-sym { display: inline-block; width: 16px; height: 16px; vertical-align: middle; }
-    /* 色フィルターボタン MTGカラー */
-    #colorBox .col { padding-right: .25rem; padding-left: .25rem; }
-    .btn-color { border: 2px solid #ccc; background: transparent; color: inherit; }
-    .btn-check:checked + .btn-color-W { background: #F9D94A; border-color: #F9D94A; color: #333; }
-    .btn-check:checked + .btn-color-U { background: #0E68AB; border-color: #0E68AB; color: #fff; }
-    .btn-check:checked + .btn-color-B { background: #2B2B2B; border-color: #2B2B2B; color: #fff; }
-    .btn-check:checked + .btn-color-R { background: #D32029; border-color: #D32029; color: #fff; }
-    .btn-check:checked + .btn-color-G { background: #00733E; border-color: #00733E; color: #fff; }
-    .btn-check:checked + .btn-color-C { background: #9E9E9E; border-color: #9E9E9E; color: #fff; }
-    /* お気に入り */
-    .fav-btn { cursor: pointer; font-size: 1.1rem; background: none; border: none; padding: 0 2px; line-height: 1; }
-    .fav-btn:hover { transform: scale(1.2); }
-    /* フィルターサマリー */
-    .filter-badge { font-size: 0.75rem; }
-    .filter-badge .btn-close { font-size: 0.5rem; margin-left: 4px; }
-    /* スケルトン */
-    @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
-    .skeleton { background: linear-gradient(90deg, #eee 25%, #ddd 50%, #eee 75%); background-size: 200%; animation: shimmer 1.5s infinite; border-radius: var(--card-radius); }
-    [data-bs-theme="dark"] .skeleton { background: linear-gradient(90deg, #333 25%, #444 50%, #333 75%); background-size: 200%; animation: shimmer 1.5s infinite; }
-    .skeleton-card { aspect-ratio: 488/680; }
-    .skeleton-text { height: 12px; margin: 8px 8px 4px; border-radius: 4px; }
-    .skeleton-text-short { width: 60%; }
-    /* fadeIn */
-    @keyframes fadeInUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-    .fade-in { animation: fadeInUp 0.3s ease forwards; opacity: 0; }
+    .header-actions button:hover { background: #ffffff20; border-radius: .375rem; }
+    #themeToggle { width: 2.25rem; }
+    [data-bs-theme="dark"] .moon, :root:not([data-bs-theme="dark"]) .sun { display: none; }
+
+    /* 検索と絞り込み */
+    main.container { padding-block: .75rem; }
+    #filterPanel {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 13rem 8.5rem 10rem 9rem;
+      gap: .5rem;
+      --control-height: 2.375rem;
+      font-size: .875rem;
+    }
+    #filterPanel :is(.form-control, .form-select), .filter-btn, .btn-color {
+      height: var(--control-height);
+      background-color: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: .375rem;
+      color: inherit;
+      font-size: inherit;
+      transition: none;
+    }
+    #filterPanel input::placeholder { color: var(--muted); }
+    .search-field { position: relative; }
+    #q:not(:placeholder-shown) { padding-right: 2.5rem; }
+    #q::-webkit-search-cancel-button { display: none; }
+    #qClear {
+      position: absolute;
+      right: .375rem;
+      top: .375rem;
+      width: calc(var(--control-height) - .75rem);
+      height: calc(var(--control-height) - .75rem);
+      padding: 0;
+    }
+    #colorBox {
+      display: flex;
+      grid-column: span 3;
+      gap: .5rem;
+    }
+    .btn-color, .filter-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .375rem;
+      padding-inline: .375rem;
+    }
+    .btn-color { flex: 1; }
+    .filter-btn { white-space: nowrap; }
+    .btn-check + .btn-color:hover, .filter-btn:hover { background: var(--soft); border-color: var(--accent); }
+    .btn-check:checked + .btn-color, #favFilter[aria-pressed="true"] {
+      color: var(--accent);
+      background: var(--soft);
+      border-color: currentColor;
+      box-shadow: inset 0 0 0 1px currentColor;
+    }
+    #filterToggleBtn { background: var(--accent); color: var(--page); font-weight: 600; }
+    #loadMoreBtn { border: 1px solid currentColor; color: var(--accent); }
+    #filterToggleBtn:hover, #loadMoreBtn:hover { text-decoration: underline; text-underline-offset: 3px; }
+    #filterOffcanvas { height: auto; max-height: 80dvh; background: var(--page); }
+    #filterMobileSlot { padding-top: .5rem; scrollbar-width: thin; }
+    #filterSummary { display: flex; flex-wrap: wrap; gap: .5rem; }
+    #filterSummary:not(:empty) { margin-top: .75rem; }
+    .filter-condition {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      max-width: 100%;
+      padding: .25rem .5rem .25rem .625rem;
+      background: var(--soft);
+      border-radius: .375rem;
+      font-size: .875rem;
+      overflow-wrap: anywhere;
+    }
+    .filter-condition .btn-close { flex-shrink: 0; }
+    .results-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: .5rem;
+      min-height: 1.25rem;
+      margin-block: .625rem;
+      color: var(--muted);
+      font-size: .875rem;
+    }
+    @media (min-width: 768px) and (max-width: 991.98px) {
+      #filterPanel { grid-template-columns: repeat(4, minmax(0, 1fr)) 8.5rem 7.5rem; }
+      .search-field, #colorBox { grid-column: span 4; }
+      #filterPanel > :is(select, input) { grid-column: span 2; }
+      .filter-btn, .btn-color { gap: .25rem; padding-inline: .25rem; font-size: .8125rem; }
+      #colorBox { gap: .375rem; }
+      .btn-color { flex: auto; gap: .1875rem; padding-inline: .125rem; }
+    }
+    @media (max-width: 767.98px) {
+      .site-heading { grid-template-columns: 1fr auto; column-gap: .25rem; padding-block: .375rem; }
+      #siteTitle { grid-column: 1 / -1; text-wrap: balance; }
+      .header-actions { gap: .25rem; }
+      .header-actions > * { padding-inline: .25rem; font-size: .8125rem; }
+      #filterPanel {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        --control-height: 2.625rem;
+        font-size: 1rem;
+      }
+      .search-field, #colorBox { grid-column: 1 / -1; }
+      .btn-color { flex: auto; }
+      .filter-btn, .btn-color { gap: .25rem; font-size: .875rem; }
+      #filterPanel :is(.form-control, .form-select) { padding-left: .5rem; }
+      #filterPanel .form-select { background-position: right .5rem center; padding-right: 1.75rem; }
+    }
+
+    @media (max-width: 539.98px) {
+      #colorBox { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-height: 479.98px) {
+      .results-info { margin-block: .375rem; }
+      #filterOffcanvas { max-height: 96dvh; }
+      #filterOffcanvas .offcanvas-header { padding-block: .5rem; }
+      #filterMobileSlot { padding-bottom: .5rem; }
+    }
+    @media (max-width: 479.98px) {
+      #presenter, #cmcFilter { grid-column: 1 / -1; }
+      .filter-btn, .btn-color { padding-inline: .25rem; }
+    }
+
+    /* カードと読み込み表示 */
+    #grid .card { border: 0; background: none; color: inherit; }
+    .card-img-top, .skeleton-card {
+      aspect-ratio: 488 / 680;
+      width: 100%;
+      background: var(--soft);
+      border-radius: 5% / 3.6%;
+    }
+    .card-img-top { object-fit: contain; cursor: zoom-in; }
+    .skeleton-text { background: var(--soft); height: .875rem; margin-top: .625rem; border-radius: .25rem; }
+    .skeleton-text:last-child { width: 60%; }
+    .card-heading { display: flex; align-items: flex-start; gap: .25rem; margin-top: .375rem; }
+    .card-title { flex: 1; font-size: 1rem; font-weight: 600; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+    .card-title a { color: inherit; text-decoration-color: var(--line); }
+    .card-title a:hover { color: var(--accent); text-decoration-color: currentColor; }
+    .fav-btn {
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      color: var(--muted);
+      background: none;
+      border: 0;
+      width: 1.625rem;
+      height: 1.625rem;
+      padding: 0;
+    }
+    .fav-btn:hover, .fav-btn[aria-pressed="true"] { color: var(--accent); }
+    [aria-pressed="true"] .icon { fill: currentColor; }
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .2rem .625rem;
+      margin-top: .25rem;
+      color: var(--muted);
+      font-size: .8125rem;
+      overflow-wrap: anywhere;
+    }
+    .card-facts, .card-links, .card-themes, .card-fact, .mana {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .125rem .5rem;
+    }
+    .card-fact { column-gap: .25rem; }
+    .mana { gap: .125rem; }
+    .card-links, #grid .card-facts, #grid .card-themes { width: 100%; }
+
     /* モーダル */
-    #cardModal .modal-content { border-radius: 16px; overflow: hidden; }
-    #cardModal .modal-body { position: relative; }
-    .modal-nav-btn { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(0,0,0,0.4); color: #fff; border: none; border-radius: 50%; width: 40px; height: 40px; font-size: 1.2rem; z-index: 10; cursor: pointer; }
-    .modal-nav-btn:hover { background: rgba(0,0,0,0.7); }
-    .modal-nav-btn.prev { left: 8px; }
-    .modal-nav-btn.next { right: 8px; }
+    #cardModal .modal-content { background: var(--surface); }
+    #modalImg { max-height: clamp(55dvh, 100dvh - 13rem, 76dvh); object-fit: contain; }
+    #modalMeta { padding: 1rem; }
+    #modalMeta .card-heading { margin-top: 0; }
+    #modalMeta .card-title { font-size: 1.125rem; }
+    #modalMeta .card-meta { font-size: .875rem; }
+    @media (max-width: 575.98px) {
+      #modalMeta { padding: .75rem; }
+      #modalMeta .card-title { font-size: 1rem; line-height: 1.375; }
+    }
+    /* 横長の画面では説明の横にカードの高さを確保する */
+    @media (min-width: 480px) and (max-height: 540px) and (orientation: landscape) {
+      #grid > .col-6 { max-width: calc(100% / 3); }
+      #cardModal { --bs-modal-margin: .5rem; }
+      #cardModal .modal-dialog { max-width: min(48rem, 100% - 1rem); margin-inline: auto; }
+      #cardModal .modal-content { display: grid; grid-template-columns: 56% 44%; align-items: center; }
+      #modalImg { max-height: calc(100dvh - 2rem); }
+    }
+    .modal-nav-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      background: #191715e6;
+      color: #fff;
+      border: 0;
+      border-radius: 50%;
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+    .modal-nav-btn:hover { background: #000; }
+    .modal-nav-btn.prev { left: .5rem; }
+    .modal-nav-btn.next { right: .5rem; }
+    #cardModal .modal-nav-btn:focus-visible { outline-color: #fff; box-shadow: 0 0 0 7px #211e19; }
+
     /* フッター */
-    .site-footer { background: var(--hr-dark); color: rgba(255,255,255,0.65); font-size: 11px; }
-    .site-footer a { color: rgba(255,255,255,0.8); text-decoration: underline; text-underline-offset: 2px; }
-    .site-footer a:hover { color: #fff; }
+    .site-footer { background: #2d2926; color: #e2ddd9; font-size: .8125rem; --focus: #fff; }
+    .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+    .site-footer a { color: #fff; text-underline-offset: 3px; }
+    .site-footer a:hover { text-decoration-thickness: 2px; }
     .analytics-consent {
       position: fixed;
       right: 1rem;
@@ -128,160 +345,126 @@
       border-radius: var(--card-radius);
       box-shadow: 0 6px 24px rgba(0,0,0,0.2);
     }
-    /* 更新インジケーター */
-    .update-indicator { font-size: 0.7rem; opacity: 0.8; }
-    /* Offcanvas */
-    .offcanvas-bottom { max-height: 80vh; }
   </style>
 </head>
 <body>
 
   <!-- ===== ヘッダー ===== -->
-  <header class="site-header sticky-top shadow-sm">
-    <div class="container py-2">
-      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
-        <div>
-          <h1 class="h5 m-0 text-white d-flex align-items-center gap-2">
-            ☀️ <span id="siteTitle">晴れる屋コマンダーオタクカード紹介カード一覧</span>
-          </h1>
-          <div class="d-flex align-items-center gap-2 mt-1">
-            <span class="badge bg-dark bg-opacity-25" style="font-size:0.65rem;" id="unofficialBadge">非公式ファンサイト</span>
-            <span class="update-indicator text-white" id="updateStatus"></span>
-          </div>
-        </div>
-        <div class="d-flex align-items-center gap-2 align-self-end align-self-md-auto">
-          <a href="https://9cards.so1ro.com/" class="btn btn-sm btn-outline-light" style="font-size:0.7rem;" target="_blank" rel="noopener" id="nineCardsLink">My 9 Cards</a>
-          <button id="langToggle" class="btn btn-sm text-white" style="font-size:0.85rem;">EN</button>
-          <button id="themeToggle" class="btn btn-sm text-white" aria-label="テーマ切替">🌙</button>
-        </div>
+  <header class="site-header sticky-top">
+    <div class="container site-heading">
+      <h1 id="siteTitle">晴れる屋コマンダーオタクカード一覧</h1>
+      <span id="unofficialBadge">非公式ファンサイト</span>
+      <div class="header-actions">
+        <a href="https://9cards.so1ro.com/" target="_blank" rel="noopener" id="nineCardsLink">My 9 Cards</a>
+        <button id="langToggle" lang="en">English</button>
+        <button id="themeToggle" aria-label="ダークモードに切り替える">
+          <svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/></svg>
+          <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+        </button>
       </div>
     </div>
   </header>
 
-  <main class="container py-3">
-
-    <!-- モバイルフィルターボタン -->
-    <button class="btn w-100 mb-2 d-md-none" style="background: var(--hr-orange); color: #fff;"
-            data-bs-toggle="offcanvas" data-bs-target="#filterOffcanvas" id="filterToggleBtn">
-      <span id="filterToggleLabel">フィルター</span> <span id="filterCount" class="badge bg-light text-dark d-none">0</span>
+  <main class="container">
+    <button class="btn w-100 d-md-none" data-bs-toggle="offcanvas" data-bs-target="#filterOffcanvas" id="filterToggleBtn">
+      <span id="filterToggleLabel">検索と絞り込み</span> <span id="filterCount" class="d-none">0</span>
     </button>
 
-    <!-- フィルターパネル（デスクトップ用ラッパー） -->
+    <!-- モバイルでは同じパネルを Offcanvas に移動 -->
     <div id="filterDesktopSlot" class="d-none d-md-block">
       <div id="filterPanel">
-        <!-- 検索 + フィルター -->
-        <div class="row g-2 align-items-center mb-2">
-          <div class="col-12 col-md-3">
-            <div class="input-group">
-              <input id="q" type="search" class="form-control" placeholder="" aria-label="検索">
-              <button class="btn btn-outline-secondary d-none" type="button" id="qClear" aria-label="クリア">&times;</button>
-            </div>
-          </div>
-          <div class="col-6 col-md-2">
-            <select id="presenter" class="form-select">
-              <option value="" id="presAll">プレゼンター（すべて）</option>
-              <option>トロピ大塚</option>
-              <option>いってつ</option>
-              <option>スギちゃん</option>
-              <option>タイシン</option>
-              <option>タカノシゲキ</option>
-              <option>ソラノ</option>
-              <option>ブチャラティ</option>
-              <option>卍幻日輪廻卍のタイシン</option>
-              <option value="その他" id="presOther">その他</option>
-            </select>
-          </div>
-          <div class="col-6 col-md-2">
-            <input id="cmcFilter" type="number" min="0" step="1" class="form-control" placeholder="マナ総量" aria-label="マナ総量">
-          </div>
-          <div class="col-6 col-md-2">
-            <select id="sortKey" class="form-select">
-              <option value="none" id="sortNone">ソートなし</option>
-              <option value="color" id="sortColor">色（Identity）</option>
-              <option value="episode" id="sortEp">話数</option>
-              <option value="cmc" id="sortCmc">マナ総量（CMC）</option>
-            </select>
-          </div>
-          <div class="col-4 col-md-1">
-            <select id="sortDir" class="form-select">
-              <option value="asc" id="sortAsc">昇順</option>
-              <option value="desc" id="sortDesc">降順</option>
-            </select>
-          </div>
-          <div class="col-4 col-md-1">
-            <button class="btn btn-outline-warning w-100" id="favFilter" title="お気に入りのみ">★ <span id="favCount">0</span></button>
-          </div>
-          <div class="col-4 col-md-1">
-            <button class="btn btn-outline-secondary w-100" id="resetBtn" style="font-size:0.8rem;" title="リセット">&#x21bb;</button>
-          </div>
+        <div class="search-field">
+          <input id="q" type="search" class="form-control" placeholder="カード名、本文、テーマで検索" aria-label="カード名、本文、テーマで検索">
+          <button class="btn-close d-none" type="button" id="qClear" aria-label="検索語を消す"></button>
         </div>
+        <select id="presenter" class="form-select" aria-label="プレゼンター">
+          <option value="" id="presAll">全プレゼンター</option>
+          <option>トロピ大塚</option>
+          <option>いってつ</option>
+          <option>スギちゃん</option>
+          <option>タイシン</option>
+          <option>タカノシゲキ</option>
+          <option>ソラノ</option>
+          <option>ブチャラティ</option>
+          <option>卍幻日輪廻卍のタイシン</option>
+          <option value="その他" id="presOther">その他</option>
+        </select>
+        <input id="cmcFilter" type="number" min="0" step="1" class="form-control" placeholder="マナ総量" aria-label="マナ総量">
+        <select id="sortKey" class="form-select" aria-label="並べ替えの基準">
+          <option value="none" id="sortNone">並べ替えなし</option>
+          <option value="color" id="sortColor">固有色</option>
+          <option value="episode" id="sortEp">話数</option>
+          <option value="cmc" id="sortCmc">マナ総量</option>
+        </select>
+        <select id="sortDir" class="form-select" aria-label="並べ替えの順序">
+          <option value="asc" id="sortAsc">昇順</option>
+          <option value="desc" id="sortDesc">降順</option>
+        </select>
 
-        <!-- 色フィルター -->
-        <div class="row g-2 mb-2" id="colorBox" aria-label="色で絞り込み">
-          <div class="col-4 col-sm-2">
-            <input type="checkbox" class="btn-check" id="cW" value="W" autocomplete="off">
-            <label class="btn btn-color btn-color-W w-100 d-flex align-items-center justify-content-center gap-1" for="cW"><img src="https://svgs.scryfall.io/card-symbols/W.svg" alt="W" width="18" height="18"> <span>白</span></label>
-          </div>
-          <div class="col-4 col-sm-2">
-            <input type="checkbox" class="btn-check" id="cU" value="U" autocomplete="off">
-            <label class="btn btn-color btn-color-U w-100 d-flex align-items-center justify-content-center gap-1" for="cU"><img src="https://svgs.scryfall.io/card-symbols/U.svg" alt="U" width="18" height="18"> <span>青</span></label>
-          </div>
-          <div class="col-4 col-sm-2">
-            <input type="checkbox" class="btn-check" id="cB" value="B" autocomplete="off">
-            <label class="btn btn-color btn-color-B w-100 d-flex align-items-center justify-content-center gap-1" for="cB"><img src="https://svgs.scryfall.io/card-symbols/B.svg" alt="B" width="18" height="18"> <span>黒</span></label>
-          </div>
-          <div class="col-4 col-sm-2">
-            <input type="checkbox" class="btn-check" id="cR" value="R" autocomplete="off">
-            <label class="btn btn-color btn-color-R w-100 d-flex align-items-center justify-content-center gap-1" for="cR"><img src="https://svgs.scryfall.io/card-symbols/R.svg" alt="R" width="18" height="18"> <span>赤</span></label>
-          </div>
-          <div class="col-4 col-sm-2">
-            <input type="checkbox" class="btn-check" id="cG" value="G" autocomplete="off">
-            <label class="btn btn-color btn-color-G w-100 d-flex align-items-center justify-content-center gap-1" for="cG"><img src="https://svgs.scryfall.io/card-symbols/G.svg" alt="G" width="18" height="18"> <span>緑</span></label>
-          </div>
-          <div class="col-4 col-sm-2">
-            <input type="checkbox" class="btn-check" id="cC" value="C" autocomplete="off">
-            <label class="btn btn-color btn-color-C w-100 d-flex align-items-center justify-content-center gap-1" for="cC"><img src="https://svgs.scryfall.io/card-symbols/C.svg" alt="C" width="18" height="18"> <span>無</span></label>
-          </div>
+        <div id="colorBox" role="group" aria-label="固有色">
+          <input type="checkbox" class="btn-check" id="cW" value="W" autocomplete="off">
+          <label class="btn btn-color" for="cW"><img src="https://svgs.scryfall.io/card-symbols/W.svg" alt="" width="18" height="18"><span>白</span></label>
+          <input type="checkbox" class="btn-check" id="cU" value="U" autocomplete="off">
+          <label class="btn btn-color" for="cU"><img src="https://svgs.scryfall.io/card-symbols/U.svg" alt="" width="18" height="18"><span>青</span></label>
+          <input type="checkbox" class="btn-check" id="cB" value="B" autocomplete="off">
+          <label class="btn btn-color" for="cB"><img src="https://svgs.scryfall.io/card-symbols/B.svg" alt="" width="18" height="18"><span>黒</span></label>
+          <input type="checkbox" class="btn-check" id="cR" value="R" autocomplete="off">
+          <label class="btn btn-color" for="cR"><img src="https://svgs.scryfall.io/card-symbols/R.svg" alt="" width="18" height="18"><span>赤</span></label>
+          <input type="checkbox" class="btn-check" id="cG" value="G" autocomplete="off">
+          <label class="btn btn-color" for="cG"><img src="https://svgs.scryfall.io/card-symbols/G.svg" alt="" width="18" height="18"><span>緑</span></label>
+          <input type="checkbox" class="btn-check" id="cC" value="C" autocomplete="off">
+          <label class="btn btn-color" for="cC"><img src="https://svgs.scryfall.io/card-symbols/C.svg" alt="" width="18" height="18"><span>無色</span></label>
         </div>
+        <button class="btn filter-btn" id="favFilter" aria-pressed="false" title="お気に入りのみ">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z"/></svg>
+          <span id="favLabel">お気に入り</span>
+          <span id="favCount">0</span>
+        </button>
+        <button class="btn filter-btn" id="resetBtn">条件をリセット</button>
       </div>
     </div>
 
-    <!-- フィルターサマリー -->
-    <div id="filterSummary" class="d-flex flex-wrap gap-1 mb-2"></div>
-
-    <!-- 件数 -->
-    <div id="stat" class="text-muted small mb-2"></div>
+    <div id="filterSummary"></div>
+    <div class="results-info">
+      <span id="stat"></span>
+      <span id="updateStatus"></span>
+    </div>
 
     <!-- グリッド -->
     <div id="grid" class="row g-3"></div>
 
     <!-- もっと見るボタン -->
     <div id="loadMoreWrap" class="text-center py-3 d-none">
-      <button id="loadMoreBtn" class="btn btn-outline-primary px-5" style="border-color: var(--hr-orange); color: var(--hr-orange);">
-        <span id="loadMoreLabel">もっと見る</span> (<span id="loadMoreRemaining">0</span>)
+      <button id="loadMoreBtn" class="btn px-4">
+        <span id="loadMoreLabel">もっと見る</span>
+        <span id="loadMoreRemaining" class="small ms-2"></span>
       </button>
     </div>
   </main>
 
   <!-- ===== モバイルフィルター Offcanvas ===== -->
-  <div class="offcanvas offcanvas-bottom" tabindex="-1" id="filterOffcanvas">
-    <div class="offcanvas-header" style="background: var(--hr-orange); color: #fff;">
-      <h5 class="offcanvas-title" id="offcanvasFilterTitle">フィルター</h5>
-      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+  <div class="offcanvas offcanvas-bottom" tabindex="-1" id="filterOffcanvas" aria-labelledby="offcanvasFilterTitle">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="offcanvasFilterTitle">検索と絞り込み</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="閉じる"></button>
     </div>
     <div class="offcanvas-body" id="filterMobileSlot"></div>
   </div>
 
   <!-- ===== カードモーダル ===== -->
-  <div class="modal fade" id="cardModal" tabindex="-1">
+  <div class="modal fade" id="cardModal" tabindex="-1" aria-labelledby="modalTitle">
     <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content">
         <div class="modal-body text-center p-0">
-          <button class="modal-nav-btn prev" id="modalPrev">&#10094;</button>
-          <img id="modalImg" class="img-fluid" style="max-height: 80vh; object-fit: contain;">
-          <button class="modal-nav-btn next" id="modalNext">&#10095;</button>
+          <button class="modal-nav-btn prev" id="modalPrev" aria-label="前のカード">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+          </button>
+          <img id="modalImg" class="img-fluid" alt="">
+          <button class="modal-nav-btn next" id="modalNext" aria-label="次のカード">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
         </div>
-        <div class="modal-footer flex-column align-items-start p-3" id="modalMeta"></div>
+        <div id="modalMeta"></div>
       </div>
     </div>
   </div>
@@ -289,29 +472,27 @@
   <!-- ===== フッター ===== -->
   <footer class="site-footer py-3 mt-4">
     <div class="container">
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-        <div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div class="footer-links">
           <span id="footerContact">連絡先：そういちろう</span>
-          <a href="https://so1ro.com/" target="_blank" rel="noopener">公開ツール一覧</a> /
-          <a href="https://pearon.so1ro.com/" target="_blank" rel="noopener">ペアロン</a> /
-          <a href="https://x.com/black777cat" target="_blank" rel="noopener">X</a> /
-          <a href="https://bsky.app/profile/black777cat.bsky.social" target="_blank" rel="noopener">Bluesky</a> /
+          <a href="https://so1ro.com/" target="_blank" rel="noopener" id="footerTools">公開ツール一覧</a>
+          <a href="https://pearon.so1ro.com/" target="_blank" rel="noopener" id="footerPearon">ペアロン</a>
+          <a href="https://x.com/black777cat" target="_blank" rel="noopener">X</a>
+          <a href="https://bsky.app/profile/black777cat.bsky.social" target="_blank" rel="noopener">Bluesky</a>
           <a href="https://www.amazon.co.jp/hz/wishlist/ls/1Z0X9ZM1D65A7?ref_=wl_share" target="_blank" rel="noopener" id="footerGift">ギフトを贈る</a>
         </div>
-        <button class="btn btn-sm btn-outline-light" id="cacheClearBtn" style="font-size:0.65rem;" title="キャッシュクリア">🗑 <span id="cacheClearLabel">キャッシュクリア</span></button>
+        <button class="btn btn-sm btn-outline-light" id="cacheClearBtn">キャッシュを削除</button>
       </div>
-      <p class="mb-1" style="font-size:10px; opacity:0.8;" id="footerDisclaimer">
-        このサイトはファンコンテンツ・ポリシーに沿った非公式のファンコンテンツです。
-        ウィザーズ社の認可/許諾は得ていません。
-        題材の一部に、ウィザーズ・オブ・ザ・コースト社の財産を含んでいます。
+      <p class="mb-1">
+        <span id="footerDisclaimer">このサイトはファンコンテンツ・ポリシーに沿った非公式のファンコンテンツです。ウィザーズ社の認可/許諾は得ていません。題材の一部に、ウィザーズ・オブ・ザ・コースト社の財産を含んでいます。</span>
         &copy; Wizards of the Coast LLC.
         <a href="https://company.wizards.com/ja/legal/fancontentpolicy" target="_blank" rel="noopener" id="footerPolicy">ポリシー</a>
       </p>
-      <p class="mb-0" style="font-size:10px; opacity:0.6;">
+      <p class="mb-0">
         Card data &amp; images provided by <a href="https://scryfall.com/" target="_blank" rel="noopener">Scryfall API</a>.
         Scryfall is not affiliated with this site.
       </p>
-      <p class="mb-0 mt-1" style="font-size:10px; opacity:0.8;">
+      <p class="mb-0 mt-1">
         <span id="analyticsNotice">Google Analytics は同意した場合のみ読み込まれます。</span>
         <button type="button" class="btn btn-link p-0 align-baseline" id="analyticsSettingsBtn" style="font-size:inherit; color:inherit;">設定</button>
       </p>
@@ -344,45 +525,59 @@
     const THEME_KEY = 'edh-theme';
     const ANALYTICS_CONSENT_KEY = 'edh-analytics-consent';
     const GA_MEASUREMENT_ID = 'G-0VL077X91B';
-    const STORE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>';
-
-    function setStoreIcon(link) {
-      link.className = 'store-link';
-      link.innerHTML = STORE_ICON;
-      link.title = 'Hareruya';
-      link.setAttribute('aria-label', lang === 'en' ? 'Search on Hareruya' : '晴れる屋で検索');
-    }
 
     // ===== i18n =====
     const I18N = {
       ja: {
         siteTitle: '晴れる屋コマンダーオタクカード紹介カード一覧',
         unofficial: '非公式ファンサイト',
-        filterBtn: 'フィルター',
-        searchPlaceholder: 'カード名・本文・テーマで検索',
-        presAll: 'プレゼンター（すべて）',
+        heading: '晴れる屋コマンダーオタクカード一覧',
+        filterBtn: '検索と絞り込み',
+        searchPlaceholder: 'カード名、本文、テーマで検索',
+        clearSearch: '検索語を消す',
+        presenter: 'プレゼンター',
+        presAll: '全プレゼンター',
         presOther: 'その他',
-        sortNone: 'ソートなし',
-        sortColor: '色（Identity）',
+        commander: '統率者',
+        sortKey: '並べ替えの基準',
+        sortDir: '並べ替えの順序',
+        sortNone: '並べ替えなし',
+        sortColor: '固有色',
         sortEp: '話数',
-        sortCmc: 'マナ総量（CMC）',
-        cmcFilter: 'マナ総量',
+        episode: n => `第${n}話`,
+        manaValue: 'マナ総量',
         sortAsc: '昇順',
         sortDesc: '降順',
-        stat: (shown, total) => `表示: ${shown} / 全${total}`,
-        updating: '更新中...',
-        updated: '最新',
-        cacheCleared: 'キャッシュをクリアしました',
-        cacheLabel: 'キャッシュクリア',
+        favorites: 'お気に入り',
+        favOnly: 'お気に入りのみ',
+        addFav: 'お気に入りに追加',
+        removeFav: 'お気に入りから外す',
+        reset: '条件をリセット',
+        removeFilter: text => `${text}の条件を解除`,
+        darkMode: 'ダークモードに切り替える',
+        lightMode: 'ライトモードに切り替える',
+        previous: '前のカード',
+        next: '次のカード',
+        close: '閉じる',
+        store: '晴れる屋',
+        storeSearch: '晴れる屋で検索',
+        stat: (shown, total) => `全${total}件中${shown}件を表示`,
+        loadMore: 'もっと見る',
+        remaining: n => `残り${n}件`,
+        updating: '更新中',
+        updated: '更新済み',
+        cacheCleared: 'キャッシュを削除しました',
+        cacheLabel: 'キャッシュを削除',
+        tools: '公開ツール一覧',
+        pearon: 'ペアロン',
         contact: '連絡先：そういちろう',
         gift: 'ギフトを贈る',
         policy: 'ポリシー',
         disclaimer: 'このサイトはファンコンテンツ・ポリシーに沿った非公式のファンコンテンツです。ウィザーズ社の認可/許諾は得ていません。題材の一部に、ウィザーズ・オブ・ザ・コースト社の財産を含んでいます。',
-        offcanvasTitle: 'フィルター',
-        fetchError: 'データ取得エラー',
-        retry: '再試行',
-        colorNames: { W:'白', U:'青', B:'黒', R:'赤', G:'緑', C:'無' },
-        langBtn: 'EN',
+        fetchError: 'カードを読み込めませんでした',
+        retry: '再読み込み',
+        colorNames: { W:'白', U:'青', B:'黒', R:'赤', G:'緑', C:'無色' },
+        langBtn: 'English',
         nineCards: 'My 9 Cards',
         analyticsNotice: 'Google Analytics は同意した場合のみ読み込まれます。',
         analyticsSettings: '設定',
@@ -394,32 +589,54 @@
       },
       en: {
         siteTitle: 'Hareruya Commander Otaku Card List',
-        unofficial: 'Unofficial Fan Site',
-        filterBtn: 'Filters',
-        searchPlaceholder: 'Search name, rules text, or theme...',
-        presAll: 'Presenter (All)',
+        unofficial: 'Unofficial fan site',
+        heading: 'Hareruya Commander Otaku Cards',
+        filterBtn: 'Search and filter',
+        searchPlaceholder: 'Search name, rules text or theme',
+        clearSearch: 'Clear search',
+        presenter: 'Presenter',
+        presAll: 'All presenters',
         presOther: 'Other',
-        sortNone: 'No Sort',
-        sortColor: 'Color Identity',
+        commander: 'Commander',
+        sortKey: 'Sort by',
+        sortDir: 'Sort order',
+        sortNone: 'No sorting',
+        sortColor: 'Color identity',
         sortEp: 'Episode',
-        sortCmc: 'CMC',
-        cmcFilter: 'CMC',
+        episode: n => `Episode ${n}`,
+        manaValue: 'Mana value',
         sortAsc: 'Ascending',
         sortDesc: 'Descending',
-        stat: (shown, total) => `Showing: ${shown} / Total ${total}`,
-        updating: 'Updating...',
+        favorites: 'Favorites',
+        favOnly: 'Favorites only',
+        addFav: 'Add to favorites',
+        removeFav: 'Remove from favorites',
+        reset: 'Reset filters',
+        removeFilter: text => `Remove filter for ${text}`,
+        darkMode: 'Switch to dark mode',
+        lightMode: 'Switch to light mode',
+        previous: 'Previous card',
+        next: 'Next card',
+        close: 'Close',
+        store: 'Hareruya',
+        storeSearch: 'Search on Hareruya',
+        stat: (shown, total) => `Showing ${shown} of ${total} cards`,
+        loadMore: 'Show more',
+        remaining: n => `${n} remaining`,
+        updating: 'Updating',
         updated: 'Up to date',
         cacheCleared: 'Cache cleared',
-        cacheLabel: 'Clear Cache',
+        cacheLabel: 'Clear cache',
+        tools: 'All tools',
+        pearon: 'Pearon',
         contact: 'Contact: Soichiro',
-        gift: 'Send a Gift',
+        gift: 'Send a gift',
         policy: 'Policy',
         disclaimer: 'This is unofficial fan content per the Fan Content Policy. Not approved/endorsed by Wizards. Contains Wizards of the Coast properties.',
-        offcanvasTitle: 'Filters',
-        fetchError: 'Data fetch error',
-        retry: 'Retry',
-        colorNames: { W:'W', U:'U', B:'B', R:'R', G:'G', C:'C' },
-        langBtn: 'JA',
+        fetchError: 'Could not load cards',
+        retry: 'Reload cards',
+        colorNames: { W:'White', U:'Blue', B:'Black', R:'Red', G:'Green', C:'Colorless' },
+        langBtn: '日本語',
         nineCards: 'My 9 Cards',
         analyticsNotice: 'Google Analytics loads only with your consent.',
         analyticsSettings: 'Settings',
@@ -434,31 +651,55 @@
     let lang = localStorage.getItem(LANG_KEY) || new URLSearchParams(location.search).get('lang') || 'ja';
     function t() { return I18N[lang] || I18N.ja; }
 
+    // 読み込み中やエラー表示中の言語切替にも同じ文言を使う。
+    function showMessage(element, key) {
+      if (key) element.dataset.message = key;
+      else delete element.dataset.message;
+      element.textContent = key ? t()[key] : '';
+    }
+
     function applyLang() {
       const l = t();
+      for (const element of document.querySelectorAll('[data-message]')) {
+        element.textContent = l[element.dataset.message];
+      }
       document.documentElement.lang = lang;
       document.title = l.siteTitle;
-      document.getElementById('siteTitle').textContent = l.siteTitle;
+      document.getElementById('siteTitle').textContent = l.heading;
       document.getElementById('unofficialBadge').textContent = l.unofficial;
       document.getElementById('filterToggleLabel').textContent = l.filterBtn;
       document.getElementById('q').placeholder = l.searchPlaceholder;
       document.getElementById('q').setAttribute('aria-label', l.searchPlaceholder);
+      document.getElementById('qClear').setAttribute('aria-label', l.clearSearch);
+      document.getElementById('presenter').setAttribute('aria-label', l.presenter);
+      document.getElementById('sortKey').setAttribute('aria-label', l.sortKey);
+      document.getElementById('sortDir').setAttribute('aria-label', l.sortDir);
+      document.getElementById('colorBox').setAttribute('aria-label', l.sortColor);
       document.getElementById('presAll').textContent = l.presAll;
       document.getElementById('presOther').textContent = l.presOther;
       document.getElementById('sortNone').textContent = l.sortNone;
       document.getElementById('sortColor').textContent = l.sortColor;
       document.getElementById('sortEp').textContent = l.sortEp;
-      document.getElementById('sortCmc').textContent = l.sortCmc;
-      document.getElementById('cmcFilter').placeholder = l.cmcFilter;
-      document.getElementById('cmcFilter').setAttribute('aria-label', l.cmcFilter);
+      document.getElementById('sortCmc').textContent = l.manaValue;
+      document.getElementById('cmcFilter').placeholder = l.manaValue;
+      document.getElementById('cmcFilter').setAttribute('aria-label', l.manaValue);
       document.getElementById('sortAsc').textContent = l.sortAsc;
       document.getElementById('sortDesc').textContent = l.sortDesc;
-      document.getElementById('offcanvasFilterTitle').textContent = l.offcanvasTitle;
-      document.getElementById('cacheClearLabel').textContent = l.cacheLabel;
+      document.getElementById('offcanvasFilterTitle').textContent = l.filterBtn;
+      document.querySelector('#filterOffcanvas .btn-close').setAttribute('aria-label', l.close);
+      document.getElementById('favFilter').title = l.favOnly;
+      document.getElementById('favLabel').textContent = l.favorites;
+      document.getElementById('resetBtn').textContent = l.reset;
+      document.getElementById('modalPrev').setAttribute('aria-label', l.previous);
+      document.getElementById('modalNext').setAttribute('aria-label', l.next);
+      document.getElementById('loadMoreLabel').textContent = l.loadMore;
+      document.getElementById('cacheClearBtn').textContent = l.cacheLabel;
+      document.getElementById('footerTools').textContent = l.tools;
+      document.getElementById('footerPearon').textContent = l.pearon;
       document.getElementById('footerContact').textContent = l.contact;
       document.getElementById('footerGift').textContent = l.gift;
       document.getElementById('footerPolicy').textContent = l.policy;
-      document.getElementById('footerDisclaimer').firstChild.textContent = l.disclaimer + ' ';
+      document.getElementById('footerDisclaimer').textContent = l.disclaimer;
       document.getElementById('analyticsNotice').textContent = l.analyticsNotice;
       document.getElementById('analyticsSettingsBtn').textContent = l.analyticsSettings;
       document.getElementById('analyticsConsentTitle').textContent = l.analyticsTitle;
@@ -466,27 +707,29 @@
       document.getElementById('analyticsPrivacy').textContent = l.analyticsPrivacy;
       document.getElementById('analyticsAccept').textContent = l.analyticsAccept;
       document.getElementById('analyticsDecline').textContent = l.analyticsDecline;
-      document.getElementById('langToggle').textContent = l.langBtn;
+      const langToggle = document.getElementById('langToggle');
+      langToggle.textContent = l.langBtn;
+      langToggle.lang = lang === 'ja' ? 'en' : 'ja';
       document.getElementById('nineCardsLink').textContent = l.nineCards;
-      const cn = l.colorNames;
-      document.querySelector('label[for="cW"] span').textContent = cn.W;
-      document.querySelector('label[for="cU"] span').textContent = cn.U;
-      document.querySelector('label[for="cB"] span').textContent = cn.B;
-      document.querySelector('label[for="cR"] span').textContent = cn.R;
-      document.querySelector('label[for="cG"] span').textContent = cn.G;
-      document.querySelector('label[for="cC"] span').textContent = cn.C;
+      for (const [code, name] of Object.entries(l.colorNames)) {
+        document.querySelector(`label[for="c${code}"] span`).textContent = name;
+      }
+      updateThemeLabel();
     }
 
     // ===== ダークモード =====
+    function updateThemeLabel() {
+      const dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+      document.getElementById('themeToggle').setAttribute('aria-label', dark ? t().lightMode : t().darkMode);
+    }
     const savedTheme = localStorage.getItem(THEME_KEY) || 'light';
     document.documentElement.setAttribute('data-bs-theme', savedTheme);
-    document.getElementById('themeToggle').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
     document.getElementById('themeToggle').addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-bs-theme');
       const next = cur === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-bs-theme', next);
       localStorage.setItem(THEME_KEY, next);
-      document.getElementById('themeToggle').textContent = next === 'dark' ? '☀️' : '🌙';
+      updateThemeLabel();
     });
 
     // ===== 言語切替 =====
@@ -513,8 +756,6 @@
 
     document.getElementById('favFilter').addEventListener('click', () => {
       favOnly = !favOnly;
-      document.getElementById('favFilter').classList.toggle('btn-warning', favOnly);
-      document.getElementById('favFilter').classList.toggle('btn-outline-warning', !favOnly);
       applyFilterSort();
     });
 
@@ -531,11 +772,16 @@
 
     // ===== スケルトン表示 =====
     function showSkeletons() {
-      grid.innerHTML = '';
+      grid.replaceChildren();
       for (let i = 0; i < 12; i++) {
         const col = document.createElement('div');
         col.className = 'col-6 col-sm-4 col-md-3 col-lg-2';
-        col.innerHTML = '<div class="card h-100"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text skeleton-text-short"></div></div>';
+        col.setAttribute('aria-hidden', 'true');
+        for (const name of ['skeleton-card', 'skeleton-text', 'skeleton-text', 'skeleton-text', 'skeleton-text']) {
+          const block = document.createElement('div');
+          block.className = name;
+          col.appendChild(block);
+        }
         grid.appendChild(col);
       }
     }
@@ -543,9 +789,8 @@
     // ===== マナシンボル生成（Scryfall SVG） =====
     function manaIcon(color) {
       const img = document.createElement('img');
-      img.className = 'mana-sym';
       img.src = `https://svgs.scryfall.io/card-symbols/${color}.svg`;
-      img.alt = color;
+      img.alt = t().colorNames[color];
       img.width = 16;
       img.height = 16;
       return img;
@@ -565,9 +810,99 @@
       render(view);
     });
 
+    // ===== 一覧とモーダルの共通表示 =====
+    function cardLink(href, text) {
+      const link = document.createElement('a');
+      link.href = href || '#';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = text;
+      return link;
+    }
+
+    function cardFact(label, value) {
+      const fact = document.createElement('span');
+      fact.className = 'card-fact';
+      const name = document.createElement('span');
+      name.textContent = label;
+      const data = document.createElement('span');
+      data.textContent = value;
+      fact.append(name, data);
+      return fact;
+    }
+
+    function cardDetails(row, title, cardId, inModal) {
+      const l = t();
+      const heading = document.createElement('div');
+      heading.className = 'card-heading';
+      const titleEl = document.createElement('h2');
+      titleEl.className = 'card-title';
+      if (inModal) titleEl.id = 'modalTitle';
+      titleEl.appendChild(cardLink(row[KEY_SCRY], title));
+
+      const favBtn = document.createElement('button');
+      favBtn.className = 'fav-btn';
+      favBtn.appendChild(document.querySelector('#favFilter svg').cloneNode(true));
+      function showFavorite() {
+        const saved = isFav(cardId);
+        favBtn.setAttribute('aria-pressed', String(saved));
+        favBtn.title = saved ? l.removeFav : l.addFav;
+        favBtn.setAttribute('aria-label', `${title} ${favBtn.title}`);
+      }
+      showFavorite();
+      favBtn.addEventListener('click', e => {
+        if (!inModal) e.stopPropagation();
+        toggleFav(cardId);
+        showFavorite();
+      });
+      heading.append(titleEl, favBtn);
+
+      const meta = document.createElement('div');
+      meta.className = 'card-meta';
+      const facts = document.createElement('div');
+      facts.className = 'card-facts';
+      const mana = document.createElement('span');
+      mana.className = 'mana';
+      mana.append(...colorDots(row));
+      facts.appendChild(mana);
+      const cmc = getCmc(row);
+      if (Number.isFinite(cmc) || !inModal) {
+        facts.appendChild(cardFact(l.manaValue, Number.isFinite(cmc) ? cmc : '—'));
+      }
+      meta.appendChild(facts);
+
+      const pres = getPresenterRaw(row);
+      if (pres) {
+        const presenter = cardFact(l.presenter, pres);
+        if (!inModal) presenter.firstElementChild.className = 'visually-hidden';
+        meta.appendChild(presenter);
+      }
+      if (row[KEY_COMM]) meta.appendChild(cardFact(l.commander, row[KEY_COMM]));
+      if (!inModal && row[KEY_THEME]) {
+        const themes = document.createElement('div');
+        themes.className = 'card-themes';
+        for (const tag of String(row[KEY_THEME]).split(/[\s,、，/／・#]+/).filter(Boolean)) {
+          const theme = document.createElement('span');
+          theme.textContent = tag;
+          themes.appendChild(theme);
+        }
+        if (themes.childElementCount) meta.appendChild(themes);
+      }
+
+      const links = document.createElement('div');
+      links.className = 'card-links';
+      const ep = s(row[KEY_EPISODE]);
+      if (ep) links.appendChild(cardLink(row[KEY_YT], l.episode(ep)));
+      const store = cardLink('https://www.hareruyamtg.com/ja/products/search?product=' + encodeURIComponent(cardId), l.store);
+      store.title = l.storeSearch;
+      links.appendChild(store);
+      meta.appendChild(links);
+      return [heading, meta];
+    }
+
     // ===== レンダリング =====
     function render(list) {
-      grid.innerHTML = '';
+      grid.replaceChildren();
       const frag = document.createDocumentFragment();
       let shown = 0;
       const limit = Math.min(displayCount, list.length);
@@ -581,10 +916,6 @@
 
         const col = document.createElement('div');
         col.className = 'col-6 col-sm-4 col-md-3 col-lg-2';
-        if (shown < 24) {
-          col.classList.add('fade-in');
-          col.style.animationDelay = (Math.min(shown, 20) * 25) + 'ms';
-        }
 
         const card = document.createElement('div');
         card.className = 'card h-100';
@@ -600,67 +931,8 @@
         img.onerror = function () { this.style.display = 'none'; };
 
         const body = document.createElement('div');
-        body.className = 'card-body p-2';
-
-        // お気に入り + タイトル行
-        const titleRow = document.createElement('div');
-        titleRow.className = 'd-flex align-items-start gap-1';
-        const favBtn = document.createElement('button');
-        favBtn.className = 'fav-btn';
-        favBtn.textContent = isFav(cardId) ? '★' : '☆';
-        favBtn.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
-        favBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          toggleFav(cardId);
-          favBtn.textContent = isFav(cardId) ? '★' : '☆';
-          favBtn.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
-        });
-        const titleEl = document.createElement('h3');
-        titleEl.className = 'card-title fs-6 mb-0 flex-grow-1';
-        const capLink = document.createElement('a');
-        capLink.href = row[KEY_SCRY] || '#';
-        capLink.target = '_blank';
-        capLink.rel = 'noopener';
-        capLink.textContent = title;
-        titleEl.appendChild(capLink);
-        titleRow.append(favBtn, titleEl);
-
-        // メタ1: 色ドット + CMC + 話数
-        const meta1 = document.createElement('div');
-        meta1.className = 'meta text-muted small mt-1 d-flex align-items-center gap-1 flex-wrap';
-        colorDots(row).forEach(d => meta1.appendChild(d));
-        const cmcVal = getCmc(row);
-        const cmcSpan = document.createElement('span');
-        cmcSpan.textContent = 'CMC:' + (Number.isFinite(cmcVal) ? cmcVal : '-');
-        meta1.appendChild(cmcSpan);
-        const ep = s(row[KEY_EPISODE]);
-        if (ep) {
-          const epLink = document.createElement('a');
-          epLink.href = row[KEY_YT] || '#';
-          epLink.target = '_blank';
-          epLink.rel = 'noopener';
-          epLink.textContent = ep + (lang === 'en' ? 'ep' : '話');
-          meta1.appendChild(epLink);
-        }
-
-        // メタ2: プレゼンター + 晴れる屋リンク
-        const meta2 = document.createElement('div');
-        meta2.className = 'meta text-muted small';
-        const pres = getPresenterRaw(row);
-        if (pres) meta2.append(pres + ' ');
-        if (row[KEY_COMM]) meta2.append('統:' + row[KEY_COMM] + ' ');
-        const sun = document.createElement('a');
-        sun.href = 'https://www.hareruyamtg.com/ja/products/search?product=' + encodeURIComponent(s(row[KEY_JA]) || s(row[KEY_EN]));
-        sun.target = '_blank';
-        sun.rel = 'noopener';
-        setStoreIcon(sun);
-        meta2.appendChild(sun);
-        if (row[KEY_THEME]) {
-          const tags = String(row[KEY_THEME]).split(/[\s,、，/／・#]+/).filter(Boolean);
-          if (tags.length) meta2.append(' ' + tags.map(t => '#' + t).join(' '));
-        }
-
-        body.append(titleRow, meta1, meta2);
+        body.className = 'card-body p-0';
+        body.append(...cardDetails(row, title, cardId, false));
         card.append(img, body);
         col.appendChild(card);
         frag.appendChild(col);
@@ -675,8 +947,7 @@
       const wrap = document.getElementById('loadMoreWrap');
       if (remaining > 0) {
         wrap.classList.remove('d-none');
-        document.getElementById('loadMoreRemaining').textContent = remaining;
-        document.getElementById('loadMoreLabel').textContent = lang === 'en' ? 'Load More' : 'もっと見る';
+        document.getElementById('loadMoreRemaining').textContent = t().remaining(remaining);
       } else {
         wrap.classList.add('d-none');
       }
@@ -702,47 +973,61 @@
     // ===== フィルターサマリー =====
     function updateFilterSummary(q, presSel, checked, cmc) {
       const summary = document.getElementById('filterSummary');
-      summary.innerHTML = '';
-      let count = 0;
+      const l = t();
+      summary.replaceChildren();
 
       if (q) {
-        count++;
-        summary.appendChild(makeBadge('🔍 ' + q, () => { document.getElementById('q').value = ''; document.getElementById('qClear').classList.add('d-none'); applyFilterSort(); }));
+        summary.appendChild(removableCondition(q, () => {
+          document.getElementById('q').value = '';
+          document.getElementById('qClear').classList.add('d-none');
+          applyFilterSort();
+        }));
       }
       if (presSel) {
-        count++;
-        summary.appendChild(makeBadge('P: ' + presSel, () => { document.getElementById('presenter').value = ''; applyFilterSort(); }));
+        const name = presSel === 'その他' ? l.presOther : presSel;
+        summary.appendChild(removableCondition(`${l.presenter} ${name}`, () => {
+          document.getElementById('presenter').value = '';
+          applyFilterSort();
+        }));
       }
       if (cmc !== '') {
-        count++;
-        summary.appendChild(makeBadge('CMC: ' + cmc, () => { document.getElementById('cmcFilter').value = ''; applyFilterSort(); }));
+        summary.appendChild(removableCondition(`${l.manaValue} ${cmc}`, () => {
+          document.getElementById('cmcFilter').value = '';
+          applyFilterSort();
+        }));
       }
       checked.forEach(c => {
-        count++;
-        const cn = t().colorNames;
-        summary.appendChild(makeBadge(cn[c] || c, () => { document.getElementById('c' + c).checked = false; applyFilterSort(); }));
+        summary.appendChild(removableCondition(l.colorNames[c] || c, () => {
+          document.getElementById('c' + c).checked = false;
+          applyFilterSort();
+        }));
       });
+      document.getElementById('favFilter').setAttribute('aria-pressed', String(favOnly));
       if (favOnly) {
-        count++;
-        summary.appendChild(makeBadge('★', () => { favOnly = false; document.getElementById('favFilter').classList.remove('btn-warning'); document.getElementById('favFilter').classList.add('btn-outline-warning'); applyFilterSort(); }));
+        summary.appendChild(removableCondition(l.favOnly, () => {
+          favOnly = false;
+          applyFilterSort();
+        }));
       }
 
-      const badge = document.getElementById('filterCount');
-      if (count > 0) { badge.textContent = count; badge.classList.remove('d-none'); }
-      else { badge.classList.add('d-none'); }
+      const count = summary.childElementCount;
+      const counter = document.getElementById('filterCount');
+      counter.textContent = count;
+      counter.classList.toggle('d-none', !count);
     }
 
-    function makeBadge(text, onRemove) {
-      const span = document.createElement('span');
-      span.className = 'badge bg-secondary filter-badge d-flex align-items-center gap-1';
-      span.textContent = text;
+    function removableCondition(text, onRemove) {
+      const condition = document.createElement('span');
+      condition.className = 'filter-condition';
+      const label = document.createElement('span');
+      label.textContent = text;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn-close btn-close-white';
-      btn.style.fontSize = '0.5rem';
+      btn.className = 'btn-close';
+      btn.setAttribute('aria-label', t().removeFilter(text));
       btn.addEventListener('click', onRemove);
-      span.appendChild(btn);
-      return span;
+      condition.append(label, btn);
+      return condition;
     }
 
     // ===== イベント =====
@@ -773,8 +1058,6 @@
       document.getElementById('sortDir').value = 'asc';
       document.querySelectorAll('#colorBox input[type="checkbox"]').forEach(el => { el.checked = false; });
       favOnly = false;
-      document.getElementById('favFilter').classList.remove('btn-warning');
-      document.getElementById('favFilter').classList.add('btn-outline-warning');
       applyFilterSort();
     });
 
@@ -806,55 +1089,7 @@
       modalImg.src = toHttps(s(row[KEY_IMG]));
       modalImg.alt = title;
 
-      modalMeta.innerHTML = '';
-
-      // お気に入り + タイトル
-      const h = document.createElement('div');
-      h.className = 'd-flex align-items-center gap-2 w-100';
-      const mFav = document.createElement('button');
-      mFav.className = 'fav-btn fs-4';
-      mFav.textContent = isFav(cardId) ? '★' : '☆';
-      mFav.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
-      mFav.addEventListener('click', () => {
-        toggleFav(cardId);
-        mFav.textContent = isFav(cardId) ? '★' : '☆';
-        mFav.style.color = isFav(cardId) ? 'var(--hr-orange)' : '#ccc';
-      });
-      const mTitle = document.createElement('a');
-      mTitle.href = row[KEY_SCRY] || '#';
-      mTitle.target = '_blank';
-      mTitle.rel = 'noopener';
-      mTitle.className = 'fs-5 fw-bold text-decoration-none';
-      mTitle.textContent = title;
-      h.append(mFav, mTitle);
-      modalMeta.appendChild(h);
-
-      // 詳細
-      const info = document.createElement('div');
-      info.className = 'small text-muted d-flex flex-wrap gap-2 align-items-center w-100 mt-1';
-      const pres = getPresenterRaw(row);
-      if (pres) { const sp = document.createElement('span'); sp.textContent = 'P: ' + pres; info.appendChild(sp); }
-      colorDots(row).forEach(d => info.appendChild(d));
-      const cmcVal = getCmc(row);
-      if (Number.isFinite(cmcVal)) { const sp = document.createElement('span'); sp.textContent = 'CMC: ' + cmcVal; info.appendChild(sp); }
-      const ep = s(row[KEY_EPISODE]);
-      if (ep) {
-        const epA = document.createElement('a');
-        epA.href = row[KEY_YT] || '#';
-        epA.target = '_blank';
-        epA.rel = 'noopener';
-        epA.textContent = ep + (lang === 'en' ? ' ep' : '話');
-        info.appendChild(epA);
-      }
-      if (row[KEY_COMM]) { const sp = document.createElement('span'); sp.textContent = '統: ' + row[KEY_COMM]; info.appendChild(sp); }
-      const sunA = document.createElement('a');
-      sunA.href = 'https://www.hareruyamtg.com/ja/products/search?product=' + encodeURIComponent(s(row[KEY_JA]) || s(row[KEY_EN]));
-      sunA.target = '_blank';
-      sunA.rel = 'noopener';
-      setStoreIcon(sunA);
-      info.appendChild(sunA);
-      modalMeta.appendChild(info);
-
+      modalMeta.replaceChildren(...cardDetails(row, title, cardId, true));
       cardModal.show();
     }
 
@@ -938,18 +1173,18 @@
 
     async function fetchFromAPI() {
       const statusEl = document.getElementById('updateStatus');
-      statusEl.textContent = t().updating;
+      showMessage(statusEl, 'updating');
       try {
         const res = await fetch(API_URL);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const rows = await res.json();
         localStorage.setItem(CACHE_KEY, JSON.stringify(rows));
-        statusEl.textContent = t().updated;
-        setTimeout(() => { statusEl.textContent = ''; }, 3000);
+        showMessage(statusEl, 'updated');
+        setTimeout(() => showMessage(statusEl), 3000);
         return rows;
       } catch (err) {
         console.error('API fetch error:', err);
-        statusEl.textContent = '';
+        showMessage(statusEl);
         return null;
       }
     }
@@ -981,7 +1216,17 @@
       if (rows) {
         loadRows(rows);
       } else {
-        grid.innerHTML = `<div class="col-12 text-center py-5"><p class="text-danger">${t().fetchError}</p><button class="btn btn-outline-primary" onclick="location.reload()">${t().retry}</button></div>`;
+        const error = document.createElement('div');
+        error.className = 'col-12 text-center py-5';
+        const message = document.createElement('p');
+        message.className = 'text-danger';
+        showMessage(message, 'fetchError');
+        const retry = document.createElement('button');
+        retry.className = 'btn btn-outline-primary';
+        showMessage(retry, 'retry');
+        retry.addEventListener('click', () => location.reload());
+        error.append(message, retry);
+        grid.replaceChildren(error);
       }
     }
   </script>
