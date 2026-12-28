@@ -77,6 +77,15 @@ describe('公開画面のセキュリティ', () => {
     expect(window.dataLayer[1][2].analytics_storage).toBe('granted');
   });
 
+  it.each([true, false])('GA4 の送信先ページ URL には検索条件もフラグメントも含めない（同意済み %s）', async granted => {
+    const saved = granted ? { 'edh-analytics-consent': 'granted' } : {};
+    const { window, get } = await page({ saved, search: '?q=private&lang=en&cmc=1', hash: '#grid' });
+    if (!granted) get('analyticsAccept').events.click();
+    const configs = window.dataLayer.filter(args => args[0] === 'config');
+    expect(configs).toHaveLength(1);
+    expect(configs[0][2]).toEqual({ page_location: 'https://example.invalid/cards/' });
+  });
+
   it('同意を取り消したら保存失敗時にも過去の許可を除去する', async () => {
     const saved = { 'edh-analytics-consent': 'granted' };
     const { get, scripts, location } = await page({ saved, quota: true });

@@ -94,6 +94,7 @@
       font-size: inherit;
     }
     .filter-fields { grid-template-columns: minmax(0, 1fr) 8rem; }
+    #filterPanel :is(#sortKey, #sortDir) { padding-inline: .375rem 1.625rem; background-position: right .375rem center; }
     .filter-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .search-field, #colorBox { grid-column: 1 / -1; }
     .search-field { position: relative; }
@@ -110,8 +111,12 @@
     #filterSummary, .offcanvas-body, .analytics-consent, .modal { scrollbar-width: thin; }
     #filterSummary { overflow-x: auto; }
     #filterSummary button { display: flex; flex: none; align-items: center; gap: .25rem; max-width: 100%; }
+    #filterSummary button:focus-visible, #grid:focus-visible { outline-offset: -3px; box-shadow: none; }
     #filterSummary button::after { content: "×"; }
     .list-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+    @media (max-width: 767.98px) {
+      #filterPanel :is(.form-control, .form-select) { font-size: 1rem; }
+    }
     @media (max-width: 479px) {
       .list-status { font-size: .8125rem; }
       #presenter, #cmcFilter { grid-column: 1 / -1; }
@@ -121,8 +126,6 @@
     }
     @media (max-width: 359px) {
       :lang(en) #colorBox img { display: none; }
-      .filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      #filterPanel .form-select { padding-inline: .5rem 1.625rem; background-position: right .375rem center; }
       #filterPanel .btn { padding-inline: .25rem; }
     }
     @media (min-width: 768px) {
@@ -168,12 +171,12 @@
     .fav-btn[aria-pressed="true"] svg { fill: currentColor; color: var(--hr-accent); }
     .fav-btn:hover, .store-link:hover { background: var(--hr-muted); }
     .mana-sym { width: 16px; height: 16px; }
-    .btn-check:checked + .btn-color-W { background: #F9D94A; border-color: #F9D94A; color: #333; }
-    .btn-check:checked + .btn-color-U { background: #0E68AB; border-color: #0E68AB; color: #fff; }
-    .btn-check:checked + .btn-color-B { background: #2B2B2B; border-color: #2B2B2B; color: #fff; }
-    .btn-check:checked + .btn-color-R { background: #D32029; border-color: #D32029; color: #fff; }
-    .btn-check:checked + .btn-color-G { background: #00733E; border-color: #00733E; color: #fff; }
-    .btn-check:checked + .btn-color-C { background: #666; border-color: #666; color: #fff; }
+    #colorBox .btn-check:checked + .btn-color-W { background: #F9D94A; border-color: #F9D94A; color: #333; }
+    #colorBox .btn-check:checked + .btn-color-U { background: #0E68AB; border-color: #0E68AB; color: #fff; }
+    #colorBox .btn-check:checked + .btn-color-B { background: #2B2B2B; border-color: #2B2B2B; color: #fff; }
+    #colorBox .btn-check:checked + .btn-color-R { background: #D32029; border-color: #D32029; color: #fff; }
+    #colorBox .btn-check:checked + .btn-color-G { background: #00733E; border-color: #00733E; color: #fff; }
+    #colorBox .btn-check:checked + .btn-color-C { background: #666; border-color: #666; color: #fff; }
     .skeleton-text { height: 1rem; margin-top: .75rem; border-radius: .25rem; background: var(--hr-muted); }
     .skeleton-text:last-child { width: 65%; }
     #modalImg { max-height: 75vh; object-fit: contain; }
@@ -202,10 +205,13 @@
   <a class="skip-link visually-hidden-focusable" href="#grid" id="skipToCards">カード一覧へ移動</a>
 
   <header class="site-header container d-flex flex-wrap align-items-center justify-content-between gap-1 py-2">
-    <h1 class="m-0" id="siteTitle">晴れる屋コマンダー オタクカード紹介</h1>
+    <div class="d-flex flex-wrap align-items-baseline column-gap-2">
+      <h1 class="m-0" id="siteTitle">晴れる屋コマンダー オタクカード紹介</h1>
+      <small class="text-muted" id="fanNotice">非公式ファンサイト</small>
+    </div>
     <div class="d-flex align-items-center gap-2 small">
       <a href="https://9cards.so1ro.com/" target="_blank" rel="noopener noreferrer">My 9 Cards</a>
-      <button id="langToggle" class="btn btn-sm btn-outline-secondary">English</button>
+      <button id="langToggle" aria-label="English に切替" class="btn btn-sm btn-outline-secondary">English</button>
       <button id="themeToggle" class="btn btn-sm btn-outline-secondary">ダーク表示</button>
     </div>
   </header>
@@ -222,11 +228,11 @@
       <div id="filterPanel" role="search" aria-label="カードの検索と絞り込み">
         <div class="filter-fields">
           <div class="search-field">
-            <input id="q" type="search" class="form-control" aria-label="検索">
+            <input id="q" type="search" class="form-control" placeholder="カード名・本文・テーマで検索" aria-label="カード名・本文・テーマで検索">
             <button class="btn-close" type="button" id="qClear" aria-label="検索語を消す" hidden></button>
           </div>
           <select id="presenter" class="form-select" aria-label="プレゼンター">
-            <option value="" id="presAll">プレゼンター</option>
+            <option value="" id="presAll">すべてのプレゼンター</option>
             <option>トロピ大塚</option>
             <option>いってつ</option>
             <option>スギちゃん</option>
@@ -239,10 +245,10 @@
           </select>
           <input id="cmcFilter" type="number" min="0" step="any" inputmode="decimal" class="form-control" placeholder="マナ総量" aria-label="マナ総量">
           <select id="sortKey" class="form-select" aria-label="並べ替えの基準">
-            <option value="none" id="sortNone">並べ替えなし</option>
-            <option value="color" id="sortColor">固有色</option>
-            <option value="episode" id="sortEp">話数</option>
-            <option value="cmc" id="sortCmc">マナ総量</option>
+            <option value="none" id="sortNone">初期順</option>
+            <option value="color" id="sortColor">固有色順</option>
+            <option value="episode" id="sortEp">話数順</option>
+            <option value="cmc" id="sortCmc">マナ総量順</option>
           </select>
           <select id="sortDir" class="form-select" aria-label="並び順">
             <option value="asc" id="sortAsc">昇順</option>
@@ -262,7 +268,7 @@
             <input type="checkbox" class="btn-check" id="cG" value="G" autocomplete="off">
             <label class="btn btn-color btn-color-G" for="cG"><img src="https://svgs.scryfall.io/card-symbols/G.svg" alt="" width="18" height="18" decoding="async"> <span>緑</span></label>
             <input type="checkbox" class="btn-check" id="cC" value="C" autocomplete="off">
-            <label class="btn btn-color btn-color-C" for="cC"><img src="https://svgs.scryfall.io/card-symbols/C.svg" alt="" width="18" height="18" decoding="async"> <span>無</span></label>
+            <label class="btn btn-color btn-color-C" for="cC"><img src="https://svgs.scryfall.io/card-symbols/C.svg" alt="" width="18" height="18" decoding="async"> <span>無色</span></label>
           </div>
           <button class="btn btn-outline-secondary" id="favFilter"><span id="favLabel">お気に入りのみ</span> <span id="favCount">0</span></button>
           <button class="btn btn-outline-secondary" id="resetBtn">条件をリセット</button>
@@ -282,7 +288,7 @@
     </div>
 
     <!-- グリッド -->
-    <div id="grid" class="row g-3" role="region" aria-labelledby="cardsTitle" aria-busy="true" tabindex="-1"></div>
+    <div id="grid" class="row gx-3 row-gap-3" role="region" aria-labelledby="cardsTitle" aria-busy="true" tabindex="-1"></div>
 
     <!-- もっと見るボタン -->
     <div id="loadMoreWrap" class="text-center py-3 d-none">
@@ -295,7 +301,7 @@
   <!-- ===== モバイルフィルター Offcanvas ===== -->
   <div class="offcanvas offcanvas-bottom" tabindex="-1" id="filterOffcanvas" aria-labelledby="offcanvasFilterTitle">
     <div class="offcanvas-header">
-      <h2 class="offcanvas-title h5" id="offcanvasFilterTitle">フィルター</h2>
+      <h2 class="offcanvas-title h5" id="offcanvasFilterTitle">検索と絞り込み</h2>
       <button type="button" class="btn-close" data-bs-dismiss="offcanvas" id="filterClose" aria-label="閉じる"></button>
     </div>
     <div class="offcanvas-body" id="filterMobileSlot"></div>
@@ -392,21 +398,24 @@
     const I18N = {
       ja: {
         siteTitle: '晴れる屋コマンダーオタクカード紹介カード一覧', heading: '晴れる屋コマンダー オタクカード紹介',
-        cards: 'カード一覧', skip: 'カード一覧へ移動', language: '英語に切替',
+        cards: 'カード一覧', skip: 'カード一覧へ移動', language: 'English に切替', fanNotice: '非公式ファンサイト',
         filters: 'カードの検索と絞り込み', presenter: 'プレゼンター', sortBy: '並べ替えの基準', direction: '並び順',
         enlarge: '画像を拡大', unavailable: '画像を読み込めません', video: '動画', source: '晴れる屋 MTG の動画',
         filterBtn: '検索と絞り込み',
         searchPlaceholder: 'カード名・本文・テーマで検索',
-        presOther: 'その他',
-        sortNone: '並べ替えなし',
-        sortColor: '固有色',
-        sortEp: '話数',
+        presAll: 'すべてのプレゼンター', presOther: 'その他',
+        colorIdentity: '固有色',
+        sortNone: '初期順',
+        sortColor: '固有色順',
+        sortEp: '話数順',
+        sortCmc: 'マナ総量順',
         cmcFilter: 'マナ総量',
         sortAsc: '昇順',
         sortDesc: '降順',
         stat: (shown, total) => shown === total ? `${total}件` : `${total}件中${shown}件`,
         noResults: '条件に合うカードはありません', noFavorites: 'お気に入りはまだありません',
         updating: '更新中',
+        updatingSaved: (source, date) => '更新中 ' + source + '（前回取得 ' + date + '）',
         updated: '取得',
         cached: '保存データ',
         stale: '24時間以上前の保存データ',
@@ -434,21 +443,24 @@
       },
       en: {
         siteTitle: 'Hareruya Commander Otaku Card List', heading: 'Hareruya Commander Otaku Cards',
-        cards: 'Card list', skip: 'Skip to cards', language: 'Switch to Japanese',
+        cards: 'Card list', skip: 'Skip to cards', language: 'Switch to 日本語', fanNotice: 'Unofficial fan site',
         filters: 'Search and filter cards', presenter: 'Presenter', sortBy: 'Sort by', direction: 'Sort order',
         enlarge: 'Enlarge image', unavailable: 'Image unavailable', video: 'Video', source: 'Hareruya MTG videos',
         filterBtn: 'Search and filter',
         searchPlaceholder: 'Name, text or theme',
-        presOther: 'Other',
-        sortNone: 'No sorting',
-        sortColor: 'Color identity',
-        sortEp: 'Episode',
+        presAll: 'All presenters', presOther: 'Other',
+        colorIdentity: 'Color identity',
+        sortNone: 'Default order',
+        sortColor: 'By color identity',
+        sortEp: 'By episode',
+        sortCmc: 'By mana value',
         cmcFilter: 'Mana value',
         sortAsc: 'Ascending',
         sortDesc: 'Descending',
         stat: (shown, total) => shown === total ? `${total} ${total === 1 ? 'card' : 'cards'}` : `${shown} of ${total} cards`,
         noResults: 'No matching cards', noFavorites: 'No favorites yet',
         updating: 'Updating',
+        updatingSaved: (source, date) => 'Updating… ' + source + ' (last fetched ' + date + ')',
         updated: 'Fetched',
         cached: 'Saved data',
         stale: 'Saved data over 24 hours old',
@@ -476,9 +488,9 @@
       }
     };
 
-    const params = new URLSearchParams(location.search);
-    let lang = [params.get('lang'), storage.get(LANG_KEY)]
-      .find(value => value === 'en' || value === 'ja') || 'ja';
+    let preferredLang = storage.get(LANG_KEY) === 'en' ? 'en' : 'ja';
+    let lang = preferredLang;
+    let shareLang = false;
     function t() { return I18N[lang] || I18N.ja; }
 
     function applyLang() {
@@ -486,6 +498,7 @@
       document.documentElement.lang = lang;
       document.title = l.siteTitle;
       document.getElementById('siteTitle').textContent = l.heading;
+      document.getElementById('fanNotice').textContent = l.fanNotice;
       document.getElementById('skipToCards').textContent = l.skip;
       document.getElementById('cardsTitle').textContent = l.cards;
       document.getElementById('videoSource').textContent = l.source;
@@ -496,12 +509,12 @@
       clearFilters.textContent = l.clearFilters;
       query.placeholder = l.searchPlaceholder;
       query.setAttribute('aria-label', l.searchPlaceholder);
-      document.getElementById('presAll').textContent = l.presenter;
+      document.getElementById('presAll').textContent = l.presAll;
       document.getElementById('presOther').textContent = l.presOther;
       document.getElementById('sortNone').textContent = l.sortNone;
       document.getElementById('sortColor').textContent = l.sortColor;
       document.getElementById('sortEp').textContent = l.sortEp;
-      document.getElementById('sortCmc').textContent = l.cmcFilter;
+      document.getElementById('sortCmc').textContent = l.sortCmc;
       mana.placeholder = l.cmcFilter;
       mana.setAttribute('aria-label', l.cmcFilter);
       document.getElementById('sortAsc').textContent = l.sortAsc;
@@ -522,7 +535,7 @@
       document.getElementById('langToggle').textContent = l.langBtn;
       for (const [id, label] of Object.entries({
         modalPrev: l.previous, modalNext: l.next, modalClose: l.close, qClear: l.clearSearch,
-        colorBox: l.sortColor,
+        colorBox: l.colorIdentity,
         presenter: l.presenter, sortKey: l.sortBy, sortDir: l.direction, filterClose: l.close, langToggle: l.language,
       })) {
         const el = document.getElementById(id);
@@ -553,9 +566,11 @@
     // ===== 言語切替 =====
     document.getElementById('langToggle').addEventListener('click', () => {
       lang = lang === 'ja' ? 'en' : 'ja';
+      preferredLang = lang;
+      shareLang = true;
       storage.set(LANG_KEY, lang);
       applyLang();
-      applyFilterSort(true);
+      applyFilterSort({ keepPage: true });
     });
 
     // ===== お気に入り =====
@@ -599,7 +614,7 @@
         favCount.textContent = favorites.size;
         if (favOnly) {
           const index = view.indexOf(row);
-          applyFilterSort(true);
+          applyFilterSort({ keepPage: true });
           if (event?.detail === 0) {
             if (!modal) {
               const col = grid.children[Math.min(index, grid.children.length - 1)];
@@ -698,18 +713,19 @@
       symbols.className = 'd-flex flex-wrap gap-1';
       symbols.append(...colorDots(row));
       info.appendChild(symbols);
+      function addText(text) {
+        const span = document.createElement('span');
+        span.textContent = text;
+        info.appendChild(span);
+      }
       const mana = getCmc(row);
-      if (Number.isFinite(mana)) info.append(t().cmcFilter + ' ' + mana);
+      if (Number.isFinite(mana)) addText(t().cmcFilter + ' ' + mana);
       appendVideo(info, row);
       const presenter = getPresenterRaw(row);
-      if (presenter) info.append(presenter);
-      if (row[KEY_COMM]) {
-        const commander = document.createElement('span');
-        commander.textContent = t().commander + ' ' + row[KEY_COMM];
-        info.appendChild(commander);
-      }
+      if (presenter) addText(presenter);
+      if (row[KEY_COMM]) addText(t().commander + ' ' + row[KEY_COMM]);
       info.appendChild(storeLink(row));
-      if (row[KEY_THEME]) info.append(s(row[KEY_THEME]));
+      if (row[KEY_THEME]) addText(s(row[KEY_THEME]));
       return info;
     }
 
@@ -842,11 +858,21 @@
       direction.value = values.get('dir') === 'desc' ? 'desc' : 'asc';
     }
 
+    function restoreLocation() {
+      const params = new URLSearchParams(location.search);
+      const requested = params.get('lang');
+      shareLang = requested === 'en' || requested === 'ja';
+      lang = shareLang ? requested : preferredLang;
+      restoreView(params);
+      applyLang();
+    }
+
     function syncView(q, presSel, checked, cmc) {
       if (!globalThis.history?.replaceState) return;
       const next = new URLSearchParams(location.search);
       const values = {
-        q, presenter: presSel, colors: checked.join(''), cmc, lang,
+        q, presenter: presSel, colors: checked.join(''),
+        cmc: Number.isFinite(parseCmc(cmc)) ? cmc : '', lang: shareLang ? lang : '',
         fav: favOnly ? '1' : '', sort: sort.value === 'none' ? '' : sort.value,
         dir: direction.value === 'asc' ? '' : direction.value,
       };
@@ -854,16 +880,16 @@
         if (value) next.set(key, value);
         else next.delete(key);
       }
-      const search = '?' + next.toString();
+      const search = next.size ? '?' + next.toString() : '';
       if (search === location.search) return;
       try {
-        history.replaceState(history.state, '', search + (location.hash || ''));
+        history.replaceState(history.state, '', (search || location.pathname) + location.hash);
       } catch {
         // History writes can be restricted or throttled by the browser.
       }
     }
 
-    function applyFilterSort(keepPage) {
+    function applyFilterSort({ keepPage = false, syncUrl = true } = {}) {
       clearTimeout(timer);
       if (!keepPage) displayCount = PAGE_SIZE;
       const current = view[modalIdx];
@@ -872,7 +898,7 @@
       const cmc = mana.value;
       const checked = colors.filter(input => input.checked).map(input => input.value);
       clearQuery.hidden = !query.value;
-      syncView(q, presSel, checked, cmc);
+      if (syncUrl) syncView(q, presSel, checked, cmc);
       view = filterCards(ALL, { query: q, presenter: presSel, colors: checked, cmc });
       if (favOnly) view = view.filter(row => favorites.has(cardId(row)));
       sortCards(view, sort.value, direction.value, lang);
@@ -908,6 +934,9 @@
         button.appendChild(label);
         button.title = text;
         button.setAttribute('aria-label', t().clear + ' ' + text);
+        button.addEventListener('focus', () => {
+          if (button.matches(':focus-visible')) button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
         button.addEventListener('click', event => {
           remove();
           applyFilterSort();
@@ -1086,7 +1115,7 @@
       });
       window.gtag('consent', 'update', { analytics_storage: 'granted' });
       window.gtag('js', new Date());
-      window.gtag('config', GA_MEASUREMENT_ID);
+      window.gtag('config', GA_MEASUREMENT_ID, { page_location: location.origin + location.pathname });
       const script = document.createElement('script');
       script.async = true;
       script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
@@ -1146,9 +1175,10 @@
       if (fetchedAt) {
         const date = new Date(fetchedAt + 9 * 3600000).toISOString().slice(0, 16)
           .replaceAll('-', '/').replace('T', ' ') + ' JST';
-        if (age >= FRESH_MS) label = (failed ? label + ' ' : '') + l.stale;
-        else if (failed) label += ' ' + l.cached;
-        label += ' ' + date;
+        const source = age >= FRESH_MS ? l.stale : l.cached;
+        if (state === 'updating') label = l.updatingSaved(source, date);
+        else if (failed) label += ' ' + source + ' ' + date;
+        else label = (age >= FRESH_MS ? l.stale : l.updated) + ' ' + date;
       } else if (expired) label += ' ' + l.expired;
       statusEl.textContent = label;
       statusEl.classList.toggle('failed', failed || (fetchedAt > 0 && age >= FRESH_MS));
@@ -1186,7 +1216,7 @@
       ALL.length = 0;
       ALL.push(...cards);
       fetchedAt = timestamp;
-      applyFilterSort(true);
+      applyFilterSort({ keepPage: true });
       checkAge();
     }
 
@@ -1201,8 +1231,11 @@
       }
     }
 
-    restoreView(params);
-    applyLang();
+    restoreLocation();
+    window.addEventListener('popstate', () => {
+      restoreLocation();
+      applyFilterSort({ syncUrl: false });
+    });
     const rawCache = storage.get(CACHE_KEY);
     const cached = readCardCache(rawCache, Date.now());
     if (rawCache && !cached) storage.remove(CACHE_KEY);

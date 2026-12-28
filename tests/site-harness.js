@@ -91,7 +91,7 @@ export async function loadPage({
   const timers = new Map();
   const context = {
     document, window: new Element('window'), bootstrap: withBootstrap ? { Modal } : undefined,
-    location: { search, hash, reload }, history,
+    location: { origin: 'https://example.invalid', pathname: '/cards/', search, hash, reload }, history,
     fetch(...args) {
       onFetch?.(get);
       return fetch(...args);

@@ -86,6 +86,16 @@ describe('キャッシュと取得状態', () => {
     expect(p.get('updateStatus').textContent).not.toContain('24時間以上');
   });
 
+  it.each([['ja', '更新中 保存データ（前回取得 2026/01/10 10:00 JST）'],
+    ['en', 'Updating… Saved data (last fetched 2026/01/10 10:00 JST)']])(
+    '更新中は保存データの前回取得時刻を明記し、成功後は新しい時刻に切り替える（%s）', async (lang, expected) => {
+      let during;
+      const p = await loadPage({ saved: stored(2 * 3600000), data: [row], now, search: '?lang=' + lang,
+        onFetch: get => { during = get('updateStatus').textContent; } });
+      expect(during).toBe(expected);
+      expect(p.get('updateStatus').textContent).toMatch(/^(取得|Fetched) 2026\/01\/10 12:00 JST$/);
+    });
+
   it('成功時刻を保存し、同じデータでも取得成功時に期限を更新する', async () => {
     const saved = stored(2 * 3600000);
     const p = await loadPage({ saved, data: [row], now });
@@ -175,6 +185,18 @@ describe('配信モジュールの操作', () => {
       className: 'image-unavailable', textContent: '画像を読み込めません',
     }));
     expect(p.elements.some(el => el.href === row.Scryfall && el.textContent === '森')).toBe(true);
+  });
+
+  it('話数と動画がなくても一覧と詳細でマナ総量とプレゼンターを別々の要素にする', async () => {
+    const p = await loadPage({ data: [{ ...row, 話数: '', 動画URL: '', プレゼンター: 'トロピ大塚' }] });
+    click(images(p)[0]);
+    const details = p.elements.filter(el => el.className?.startsWith('meta '));
+    expect(details).toHaveLength(2);
+    for (const info of details) {
+      expect(info.children.slice(1, 3)).toMatchObject([
+        { tag: 'span', textContent: 'マナ総量 0' }, { tag: 'span', textContent: 'トロピ大塚' },
+      ]);
+    }
   });
 
   it('話数のない特別企画では検証済みの動画URLだけを一覧と詳細に表示する', async () => {
@@ -276,6 +298,10 @@ describe('配信モジュールの操作', () => {
     p.get('q').events.input({ target: p.get('q') });
     timed(p, 120);
     const clear = p.get('filterSummary').querySelector('button');
+    clear.matches = selector => selector === ':focus-visible';
+    clear.scrollIntoView = vi.fn();
+    clear.events.focus();
+    expect(clear.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
     expect(clear.title).toContain(query);
     expect(clear.children[0].textContent).toBe(query);
     expect(clear['aria-label']).toContain(query);
@@ -446,6 +472,56 @@ describe('配信モジュールの操作', () => {
 });
 
 describe('絞り込みの共有と表示状態', () => {
+  it.each([undefined, 'en'])('初回も検索時も保存言語を URL に足さず、切替時だけ保存する（%s）', async preferred => {
+    const history = { replaceState: vi.fn() };
+    const saved = { 'edh-lang': preferred };
+    const p = await loadPage({ data: [row], history, search: '', saved });
+    expect(history.replaceState).not.toHaveBeenCalled();
+    expect(p.document.documentElement.lang).toBe(preferred || 'ja');
+    p.get('q').value = 'forest';
+    p.get('q').events.input();
+    timed(p, 120);
+    expect(history.replaceState.mock.lastCall[2]).toBe('?q=forest');
+    expect(saved['edh-lang']).toBe(preferred);
+    click(p.get('langToggle'));
+    const next = preferred === 'en' ? 'ja' : 'en';
+    expect(history.replaceState.mock.lastCall[2]).toBe('?q=forest&lang=' + next);
+    expect(saved['edh-lang']).toBe(next);
+  });
+
+  it('戻る・進むで検索、並べ替え、言語を復元し、履歴も保存言語も上書きしない', async () => {
+    const history = { replaceState: vi.fn() };
+    const saved = { 'edh-lang': 'en' };
+    const p = await loadPage({ data: [row, second], history, search: '?lang=ja&cmc=0', saved });
+    expect(p.document.documentElement.lang).toBe('ja');
+    expect(saved['edh-lang']).toBe('en');
+    p.get('q').value = 'pending';
+    p.get('q').events.input();
+    p.location.search = '?q=Island&sort=episode&dir=desc&lang=invalid';
+    p.window.events.popstate();
+    expect([...p.timers.values()]).not.toContain(120);
+    expect(p.get('q').value).toBe('Island');
+    expect(p.get('cmcFilter').value).toBe('');
+    expect(p.get('sortKey').value).toBe('episode');
+    expect(p.get('sortDir').value).toBe('desc');
+    expect(shown(p).map(col => col.querySelector('img').alt)).toEqual(['Island']);
+    p.location.search = '?lang=ja';
+    p.window.events.popstate();
+    expect(p.get('sortKey').value).toBe('none');
+    expect(shown(p).map(col => col.querySelector('img').alt)).toEqual(['森', '島']);
+    expect(history.replaceState).not.toHaveBeenCalled();
+    expect(saved['edh-lang']).toBe('en');
+  });
+
+  it('負のマナ総量は URL から除外し、最後の条件を消しても ? を残さない', async () => {
+    const history = { replaceState: vi.fn() };
+    const p = await loadPage({ data: [row], history, search: '?cmc=0', hash: '#grid' });
+    p.get('cmcFilter').value = '-1';
+    p.get('cmcFilter').events.input();
+    timed(p, 120);
+    expect(history.replaceState.mock.lastCall[2]).toBe('/cards/#grid');
+  });
+
   it('検索・プレゼンター・小数・複数色・並べ替え・お気に入り・言語を共有し、他のパラメーターとアンカーを残す', async () => {
     const history = { state: { current: 1 }, replaceState: vi.fn() };
     const data = [card, second];
@@ -493,7 +569,7 @@ describe('絞り込みの共有と表示状態', () => {
     p.get('q').events.input();
     timed(p, 120);
     expect(Object.fromEntries(new URLSearchParams(history.replaceState.mock.lastCall[2]))).toEqual({
-      lang: 'ja', q: query, colors: 'C', cmc: '0',
+      q: query, colors: 'C', cmc: '0',
     });
   });
 
@@ -550,7 +626,32 @@ describe('絞り込みの共有と表示状態', () => {
     const p = await loadPage({ data: [row] });
     expect(p.get('resetBtn').textContent).toBe('条件をリセット');
     expect(p.get('clearFilters').textContent).toBe('絞り込みを解除');
-    expect(p.get('sortColor').textContent).toBe('固有色');
-    expect(p.get('sortCmc').textContent).toBe(p.get('cmcFilter').placeholder);
+  });
+
+  it('初期 HTML と日本語の案内を揃え、並べ替えと入力のラベルを区別する', async () => {
+    const p = await loadPage({ data: [row] });
+    expect(p.get('colorBox')['aria-label']).toBe('固有色');
+    expect(p.get('cmcFilter').placeholder).toBe('マナ総量');
+    const labels = {
+      fanNotice: '非公式ファンサイト', presAll: 'すべてのプレゼンター', offcanvasFilterTitle: '検索と絞り込み',
+      sortNone: '初期順', sortColor: '固有色順', sortEp: '話数順', sortCmc: 'マナ総量順',
+    };
+    for (const [id, label] of Object.entries(labels)) {
+      expect(html).toContain('id="' + id + '">' + label + '<');
+      expect(p.get(id).textContent).toBe(label);
+    }
+    expect(html).toMatch(/for="cC">.*<span>無色<\/span>/);
+  });
+
+  it('日英とも言語ボタンの表示名を読み上げ名に含め、見出しと全員対象の案内を翻訳する', async () => {
+    const p = await loadPage({ data: [row] });
+    const toggle = p.get('langToggle');
+    expect(toggle.textContent).toBe('English');
+    expect(toggle['aria-label']).toContain(toggle.textContent);
+    click(toggle);
+    expect(toggle.textContent).toBe('日本語');
+    expect(toggle['aria-label']).toContain(toggle.textContent);
+    expect(p.get('fanNotice').textContent).toBe('Unofficial fan site');
+    expect(p.get('presAll').textContent).toBe('All presenters');
   });
 });
