@@ -88,6 +88,7 @@
       width: .875rem;
       height: .875rem;
       background: currentColor;
+      -webkit-mask: var(--bs-btn-close-bg) center / contain no-repeat;
       mask: var(--bs-btn-close-bg) center / contain no-repeat;
     }
     .icon {
@@ -145,6 +146,9 @@
       color: inherit;
       font-size: inherit;
       transition: none;
+    }
+    @media (pointer: coarse) {
+      #filterPanel :is(.form-control, .form-select) { font-size: 1rem; }
     }
     #filterPanel input::placeholder { color: var(--muted); }
     .search-field { position: relative; }
