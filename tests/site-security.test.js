@@ -77,9 +77,28 @@ describe('公開画面のセキュリティ', () => {
     expect(window.dataLayer[1][2].analytics_storage).toBe('granted');
   });
 
+  it('保存済みの同意で GA4 を読み込む前に旧 q を kw に置換する', async () => {
+    const saved = { 'edh-analytics-consent': 'granted' };
+    const history = { replaceState: vi.fn() };
+    const onScript = vi.fn();
+    const p = await page({ saved, history, search: '?q=Forest&from=home', hash: '#grid', onScript });
+    expect(onScript).toHaveBeenCalledWith('?from=home&kw=Forest');
+    expect(history.replaceState).toHaveBeenCalledWith(history.state, '', '?from=home&kw=Forest#grid');
+    expect(p.get('q').value).toBe('Forest');
+  });
+
+  it('履歴の更新を拒否され旧 q が残る場合は検索だけ復元し GA4 を読み込まない', async () => {
+    const history = { replaceState() { throw new Error('disabled'); } };
+    const saved = { 'edh-analytics-consent': 'granted' };
+    const p = await page({ saved, history, search: '?q=Forest' });
+    expect(p.get('q').value).toBe('Forest');
+    expect(p.scripts).toHaveLength(0);
+    expect(p.window.dataLayer).toBeUndefined();
+  });
+
   it.each([true, false])('GA4 の送信先ページ URL には検索条件もフラグメントも含めない（同意済み %s）', async granted => {
     const saved = granted ? { 'edh-analytics-consent': 'granted' } : {};
-    const { window, get } = await page({ saved, search: '?q=private&lang=en&cmc=1', hash: '#grid' });
+    const { window, get } = await page({ saved, search: '?kw=private&lang=en&cmc=1', hash: '#grid' });
     if (!granted) get('analyticsAccept').events.click();
     const configs = window.dataLayer.filter(args => args[0] === 'config');
     expect(configs).toHaveLength(1);

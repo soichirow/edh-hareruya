@@ -112,6 +112,8 @@
     #filterSummary { overflow-x: auto; }
     #filterSummary button { display: flex; flex: none; align-items: center; gap: .25rem; max-width: 100%; }
     #filterSummary button:focus-visible, #grid:focus-visible { outline-offset: -3px; box-shadow: none; }
+    [data-bs-theme="dark"] #filterSummary button:focus-visible,
+    [data-bs-theme="dark"] #grid:focus-visible { outline-color: #78b8ff; }
     #filterSummary button::after { content: "×"; }
     .list-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
     @media (max-width: 767.98px) {
@@ -840,7 +842,7 @@
     const clearFilters = document.getElementById('clearFilters');
 
     function setFilters(values) {
-      query.value = values.get('q') || '';
+      query.value = values.get('kw') || '';
       const name = values.get('presenter');
       presenter.value = MAIN_PRESENTERS.has(name) || name === 'その他' ? name : '';
       const amount = parseCmc(values.get('cmc'));
@@ -858,8 +860,16 @@
       direction.value = values.get('dir') === 'desc' ? 'desc' : 'asc';
     }
 
+    let lastSearch;
     function restoreLocation() {
       const params = new URLSearchParams(location.search);
+      // Migrate old links before GA4 can detect its default site-search key.
+      if (params.has('q')) {
+        if (!params.has('kw')) params.set('kw', params.get('q'));
+        params.delete('q');
+        replaceSearch(params);
+      }
+      lastSearch = location.search;
       const requested = params.get('lang');
       shareLang = requested === 'en' || requested === 'ja';
       lang = shareLang ? requested : preferredLang;
@@ -868,10 +878,10 @@
     }
 
     function syncView(q, presSel, checked, cmc) {
-      if (!globalThis.history?.replaceState) return;
       const next = new URLSearchParams(location.search);
+      next.delete('q');
       const values = {
-        q, presenter: presSel, colors: checked.join(''),
+        kw: q, presenter: presSel, colors: checked.join(''),
         cmc: Number.isFinite(parseCmc(cmc)) ? cmc : '', lang: shareLang ? lang : '',
         fav: favOnly ? '1' : '', sort: sort.value === 'none' ? '' : sort.value,
         dir: direction.value === 'asc' ? '' : direction.value,
@@ -880,10 +890,17 @@
         if (value) next.set(key, value);
         else next.delete(key);
       }
-      const search = next.size ? '?' + next.toString() : '';
+      replaceSearch(next);
+    }
+
+    function replaceSearch(next) {
+      if (!globalThis.history?.replaceState) return;
+      const qs = next.toString();
+      const search = qs ? '?' + qs : '';
       if (search === location.search) return;
       try {
         history.replaceState(history.state, '', (search || location.pathname) + location.hash);
+        lastSearch = location.search;
       } catch {
         // History writes can be restricted or throttled by the browser.
       }
@@ -1104,6 +1121,7 @@
 
     function loadAnalytics() {
       if (analyticsChoice !== 'granted' || analyticsLoaded) return;
+      if (new URLSearchParams(location.search).has('q')) return;
       analyticsLoaded = true;
       window.dataLayer = window.dataLayer || [];
       window.gtag = function () { window.dataLayer.push(arguments); };
@@ -1152,9 +1170,6 @@
     analyticsConsent.addEventListener('keydown', e => {
       if (e.key === 'Escape' && !e.isComposing) closeAnalyticsSettings();
     });
-
-    if (analyticsChoice === 'granted') loadAnalytics();
-    else if (analyticsChoice !== 'denied') analyticsConsent.hidden = false;
 
     // ===== データ取得 =====
     const statusEl = document.getElementById('updateStatus');
@@ -1232,7 +1247,11 @@
     }
 
     restoreLocation();
+    if (analyticsChoice === 'granted') loadAnalytics();
+    else if (analyticsChoice !== 'denied') analyticsConsent.hidden = false;
+
     window.addEventListener('popstate', () => {
+      if (location.search === lastSearch) return;
       restoreLocation();
       applyFilterSort({ syncUrl: false });
     });

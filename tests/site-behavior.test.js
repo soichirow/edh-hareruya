@@ -481,11 +481,11 @@ describe('絞り込みの共有と表示状態', () => {
     p.get('q').value = 'forest';
     p.get('q').events.input();
     timed(p, 120);
-    expect(history.replaceState.mock.lastCall[2]).toBe('?q=forest');
+    expect(history.replaceState.mock.lastCall[2]).toBe('?kw=forest');
     expect(saved['edh-lang']).toBe(preferred);
     click(p.get('langToggle'));
     const next = preferred === 'en' ? 'ja' : 'en';
-    expect(history.replaceState.mock.lastCall[2]).toBe('?q=forest&lang=' + next);
+    expect(history.replaceState.mock.lastCall[2]).toBe('?kw=forest&lang=' + next);
     expect(saved['edh-lang']).toBe(next);
   });
 
@@ -497,7 +497,7 @@ describe('絞り込みの共有と表示状態', () => {
     expect(saved['edh-lang']).toBe('en');
     p.get('q').value = 'pending';
     p.get('q').events.input();
-    p.location.search = '?q=Island&sort=episode&dir=desc&lang=invalid';
+    p.location.search = '?kw=Island&sort=episode&dir=desc&lang=invalid';
     p.window.events.popstate();
     expect([...p.timers.values()]).not.toContain(120);
     expect(p.get('q').value).toBe('Island');
@@ -511,6 +511,62 @@ describe('絞り込みの共有と表示状態', () => {
     expect(shown(p).map(col => col.querySelector('img').alt)).toEqual(['森', '島']);
     expect(history.replaceState).not.toHaveBeenCalled();
     expect(saved['edh-lang']).toBe('en');
+  });
+
+  it('履歴の旧 q を kw に移行し、両方ある場合は空でも kw を優先する', async () => {
+    const history = { replaceState: vi.fn() };
+    const p = await loadPage({ data: [row, second], history, search: '?kw=Forest&q=Island' });
+    expect(p.get('q').value).toBe('Forest');
+    expect(p.location.search).toBe('?kw=Forest');
+    p.location.search = '?from=home&q=Island&q=Forest';
+    p.window.events.popstate();
+    expect(p.location.search).toBe('?from=home&kw=Island');
+    expect(shown(p).map(col => col.querySelector('img').alt)).toEqual(['島']);
+    p.location.search = '?kw=&q=Forest';
+    p.window.events.popstate();
+    expect(p.get('q').value).toBe('');
+    expect(shown(p)).toHaveLength(2);
+    expect(new URLSearchParams(p.location.search).has('q')).toBe(false);
+  });
+
+  it('URLSearchParams.size がなくても検索条件と無関係なパラメーターを保持する', async () => {
+    class LegacyParams extends URLSearchParams {
+      get size() { return undefined; }
+    }
+    const history = { replaceState: vi.fn() };
+    const p = await loadPage({ data: [row], history, SearchParams: LegacyParams, search: '?from=home&sort=cmc' });
+    p.get('q').value = 'Forest';
+    p.get('q').events.input();
+    timed(p, 120);
+    expect(p.location.search).toBe('?from=home&sort=cmc&kw=Forest');
+    click(p.get('resetBtn'));
+    expect(p.location.search).toBe('?from=home');
+  });
+
+  it('検索更新後の #grid への移動と戻る操作で120件表示、フォーカス、不正な入力を維持する', async () => {
+    const history = { replaceState: vi.fn() };
+    const p = await loadPage({ data: Array(121).fill(row), history, search: '' });
+    p.get('q').value = 'Forest';
+    p.get('q').events.input();
+    timed(p, 120);
+    expect(p.location.search).toBe('?kw=Forest');
+    p.get('loadMoreBtn').events.click({ detail: 0 });
+    const focused = shown(p)[60].querySelector('img');
+    expect(focused.focused).toBe(true);
+    for (const hash of ['#grid', '']) {
+      p.location.hash = hash;
+      p.window.events.popstate();
+      expect(shown(p)).toHaveLength(120);
+      expect(shown(p)[60].querySelector('img')).toBe(focused);
+    }
+
+    p.get('cmcFilter').value = '-1';
+    p.get('cmcFilter').events.input();
+    timed(p, 120);
+    p.location.hash = '#grid';
+    p.window.events.popstate();
+    expect(p.get('cmcFilter').value).toBe('-1');
+    expect(shown(p)).toHaveLength(0);
   });
 
   it('負のマナ総量は URL から除外し、最後の条件を消しても ? を残さない', async () => {
@@ -540,7 +596,7 @@ describe('絞り込みの共有と表示状態', () => {
     const [search, hash] = url.split('#');
     expect(hash).toBe('grid');
     expect(Object.fromEntries(new URLSearchParams(search))).toEqual({
-      from: 'home', lang: 'en', q: 'がらす', presenter: 'その他', cmc: '1.5',
+      from: 'home', lang: 'en', kw: 'がらす', presenter: 'その他', cmc: '1.5',
       colors: 'UR', sort: 'cmc', dir: 'desc', fav: '1',
     });
 
@@ -569,7 +625,7 @@ describe('絞り込みの共有と表示状態', () => {
     p.get('q').events.input();
     timed(p, 120);
     expect(Object.fromEntries(new URLSearchParams(history.replaceState.mock.lastCall[2]))).toEqual({
-      q: query, colors: 'C', cmc: '0',
+      kw: query, colors: 'C', cmc: '0',
     });
   });
 
@@ -619,6 +675,15 @@ describe('絞り込みの共有と表示状態', () => {
     expect(p.get('stat').textContent).toBe('61件中60件');
     click(p.get('loadMoreBtn'));
     expect(p.get('stat').textContent).toBe('61件');
+  });
+
+  it('ダークテーマで影のない条件解除ボタンと一覧のフォーカス枠を明るい青にする', () => {
+    const css = html.match(/<style>([\s\S]+?)<\/style>/)[1];
+    for (const target of ['#filterSummary button:focus-visible', '#grid:focus-visible']) {
+      const rule = css.split('}').find(block =>
+        block.split('{')[0].split(',').some(selector => selector.trim() === '[data-bs-theme="dark"] ' + target));
+      expect(rule).toMatch(/outline-color:\s*#78b8ff/i);
+    }
   });
 
   it('装飾や遅延アニメーションを使わず、解除操作を文字で示す', async () => {

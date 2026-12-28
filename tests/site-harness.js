@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { URLSearchParams } from 'node:url';
+import { URL, URLSearchParams } from 'node:url';
 import vm from 'node:vm';
 import * as utils from '../docs/card-utils.js';
 
@@ -54,7 +54,8 @@ class Element {
 export async function loadPage({
   data, saved = {}, denied = false, quota = false, search = '?lang=constructor',
   fetch = async () => ({ ok: true, json: async () => data }), reload = () => {},
-  history, hash = '', onFetch, now = Date.now, retainElements = true, withBootstrap = true,
+  history, hash = '', onFetch, onScript, SearchParams = URLSearchParams,
+  now = Date.now, retainElements = true, withBootstrap = true,
 } = {}) {
   const nodes = new Map();
   const get = key => {
@@ -74,6 +75,7 @@ export async function loadPage({
       ? colors.filter(el => !selector.endsWith(':checked') || el.checked) : [],
     createDocumentFragment: () => new Element('fragment'),
     createElement: tag => {
+      if (tag === 'script') onScript?.(context.location.search);
       const node = new Element(tag);
       if (retainElements) elements.push(node);
       counters.elements++;
@@ -96,11 +98,21 @@ export async function loadPage({
       onFetch?.(get);
       return fetch(...args);
     },
-    URLSearchParams, AbortSignal: globalThis.AbortSignal,
+    URLSearchParams: SearchParams, AbortSignal: globalThis.AbortSignal,
     Date: class extends Date { static now() { return now(); } },
     setTimeout(callback, ms) { timers.set(callback, ms); return callback; },
     clearTimeout(callback) { timers.delete(callback); },
   };
+  if (history?.replaceState) {
+    context.history = {
+      ...history,
+      replaceState(state, title, url) {
+        history.replaceState(state, title, url);
+        const next = new URL(url, context.location.origin + context.location.pathname);
+        Object.assign(context.location, { search: next.search, hash: next.hash });
+      },
+    };
+  }
   const storage = {
     getItem: key => saved[key] ?? null,
     setItem(key, value) {
