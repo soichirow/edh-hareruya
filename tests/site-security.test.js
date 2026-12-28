@@ -15,7 +15,11 @@ describe('公開画面のセキュリティ', () => {
     const digest = createHash('sha256').update(moduleText).digest('base64');
     const scripts = headers.match(/script-src ([^;]+)/)[1];
     expect(scripts).toContain("'sha256-" + digest + "'");
-    expect(scripts).not.toMatch(/unsafe-inline|unsafe-eval/);
+    const css = html.match(/<style>([\s\S]+?)<\/style>/)[1];
+    const styleHash = createHash('sha256').update(css).digest('base64');
+    expect(headers.match(/style-src ([^;]+)/)[1]).toContain("'sha256-" + styleHash + "'");
+    expect(headers).not.toMatch(/unsafe-inline|unsafe-eval/);
+    expect(html).not.toMatch(/\sstyle=/);
     for (const directive of ["script-src-attr 'none'", "object-src 'none'", "base-uri 'none'",
       "frame-ancestors 'none'", 'X-Content-Type-Options: nosniff', 'X-Frame-Options: DENY']) {
       expect(headers).toContain(directive);
@@ -90,7 +94,7 @@ describe('公開画面のセキュリティ', () => {
       expect(scripts).toHaveLength(0);
       expect(document.documentElement.lang).toBe('ja');
       expect(document.documentElement['data-bs-theme']).toBe('light');
-      expect(get('stat').textContent).toContain('1 / 全1');
+      expect(get('stat').textContent).toBe('1件');
       expect(get('favCount').textContent).toBe(0);
     });
 
@@ -98,7 +102,7 @@ describe('公開画面のセキュリティ', () => {
     const raw = JSON.stringify({ savedAt: Date.now(), rows: [row] });
     const saved = { 'edh-cards-cache': raw };
     const cached = await page({ saved, data: { ok: false } });
-    expect(cached.get('stat').textContent).toContain('1 / 全1');
+    expect(cached.get('stat').textContent).toBe('1件');
     expect(cached.get('updateStatus').textContent).toContain('エラー');
     expect(saved['edh-cards-cache']).toBe(raw);
     const noCache = await page({ saved: { 'edh-cards-cache': 'bad' }, data: [null] });

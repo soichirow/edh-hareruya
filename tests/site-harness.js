@@ -46,6 +46,7 @@ class Element {
     }
     return null;
   }
+  getClientRects() { return [{}]; }
   focus() { this.focused = true; }
 }
 
@@ -53,7 +54,7 @@ class Element {
 export async function loadPage({
   data, saved = {}, denied = false, quota = false, search = '?lang=constructor',
   fetch = async () => ({ ok: true, json: async () => data }), reload = () => {},
-  now = Date.now, retainElements = true, withBootstrap = true,
+  history, hash = '', onFetch, now = Date.now, retainElements = true, withBootstrap = true,
 } = {}) {
   const nodes = new Map();
   const get = key => {
@@ -90,7 +91,12 @@ export async function loadPage({
   const timers = new Map();
   const context = {
     document, window: new Element('window'), bootstrap: withBootstrap ? { Modal } : undefined,
-    location: { search, reload }, fetch, URLSearchParams, AbortSignal: globalThis.AbortSignal,
+    location: { search, hash, reload }, history,
+    fetch(...args) {
+      onFetch?.(get);
+      return fetch(...args);
+    },
+    URLSearchParams, AbortSignal: globalThis.AbortSignal,
     Date: class extends Date { static now() { return now(); } },
     setTimeout(callback, ms) { timers.set(callback, ms); return callback; },
     clearTimeout(callback) { timers.delete(callback); },

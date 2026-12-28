@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildSearchText, ciSet, filterCards, getCmc, sortCards } from '../docs/card-utils.js';
 import { row } from './automation-fixtures.js';
-import { loadPage } from './site-harness.js';
+import { URLSearchParams } from 'node:url';
+import { html, loadPage } from './site-harness.js';
 
 const card = {
   ...row, 'カード名 (日本語)': 'きらめくガラス // 裏面', 'カード名 (英語)': 'Glass, Maker // Back',
@@ -274,8 +275,9 @@ describe('配信モジュールの操作', () => {
     p.get('q').value = query;
     p.get('q').events.input({ target: p.get('q') });
     timed(p, 120);
-    const [label, clear] = p.get('filterSummary').children[0].children;
-    expect(label.title).toContain(query);
+    const clear = p.get('filterSummary').querySelector('button');
+    expect(clear.title).toContain(query);
+    expect(clear.children[0].textContent).toBe(query);
     expect(clear['aria-label']).toContain(query);
     clear.events.click({ detail: 0 });
     expect(p.get('filterSummary').children).toHaveLength(0);
@@ -381,7 +383,7 @@ describe('配信モジュールの操作', () => {
     const saved = {};
     const p = await loadPage({ saved, data: [row, { ...row, 紹介順: 3 }, second] });
     click(star(shown(p)[0]));
-    expect(star(shown(p)[1]).textContent).toBe('★');
+    expect(star(shown(p)[1])['aria-pressed']).toBe('true');
     click(star(shown(p)[2]));
     click(p.get('favFilter'));
     click(images(p).at(-3));
@@ -440,5 +442,115 @@ describe('配信モジュールの操作', () => {
     keydown({ key: 'ArrowRight', preventDefault });
     expect(preventDefault).not.toHaveBeenCalled();
     expect(img.focused).toBe(true);
+  });
+});
+
+describe('絞り込みの共有と表示状態', () => {
+  it('検索・プレゼンター・小数・複数色・並べ替え・お気に入り・言語を共有し、他のパラメーターとアンカーを残す', async () => {
+    const history = { state: { current: 1 }, replaceState: vi.fn() };
+    const data = [card, second];
+    const p = await loadPage({ data, history, search: '?from=home', hash: '#grid' });
+    click(star(shown(p)[0]));
+    p.get('q').value = 'がらす';
+    p.get('presenter').value = 'その他';
+    p.get('cmcFilter').value = '1.5';
+    for (const id of ['cU', 'cR']) p.get(id).checked = true;
+    p.get('sortKey').value = 'cmc';
+    p.get('sortDir').value = 'desc';
+    click(p.get('favFilter'));
+    click(p.get('langToggle'));
+    const [state, , url] = history.replaceState.mock.lastCall;
+    expect(state).toBe(history.state);
+    const [search, hash] = url.split('#');
+    expect(hash).toBe('grid');
+    expect(Object.fromEntries(new URLSearchParams(search))).toEqual({
+      from: 'home', lang: 'en', q: 'がらす', presenter: 'その他', cmc: '1.5',
+      colors: 'UR', sort: 'cmc', dir: 'desc', fav: '1',
+    });
+
+    const saved = { 'edh-lang': 'ja', 'edh-favorites': JSON.stringify([card['カード名 (日本語)']]) };
+    const restored = await loadPage({ data, saved, search, history });
+    expect(images(restored).map(img => img.alt)).toEqual(['Glass, Maker // Back']);
+    expect(restored.get('qClear').hidden).toBe(false);
+    expect(restored.get('presenter').value).toBe('その他');
+    expect(restored.get('cmcFilter').value).toBe('1.5');
+    expect(restored.get('sortKey').value).toBe('cmc');
+    expect(restored.get('sortDir').value).toBe('desc');
+    expect(restored.get('favFilter')['aria-pressed']).toBe('true');
+    for (const id of ['cU', 'cR']) expect(restored.get(id).checked).toBe(true);
+    click(restored.get('resetBtn'));
+    expect(history.replaceState.mock.lastCall[2]).toBe('?from=home&lang=en');
+    expect(shown(restored)).toHaveLength(2);
+  });
+
+  it('0と無色を復元し、特殊文字を含む検索語も他の条件に混ぜない', async () => {
+    const history = { replaceState: vi.fn() };
+    const p = await loadPage({ data: [card, { ...second, 'Color Identity': '', CMC: 0 }], history,
+      search: '?cmc=0&colors=C' });
+    expect(images(p).map(img => img.alt)).toEqual(['島']);
+    const query = '森 & <img> + #?fav=1';
+    p.get('q').value = query;
+    p.get('q').events.input();
+    timed(p, 120);
+    expect(Object.fromEntries(new URLSearchParams(history.replaceState.mock.lastCall[2]))).toEqual({
+      lang: 'ja', q: query, colors: 'C', cmc: '0',
+    });
+  });
+
+  it('履歴の更新が拒否されても不正な条件を除外して一覧を表示する', async () => {
+    const history = { replaceState() { throw new Error('disabled'); } };
+    const p = await loadPage({ data: [card, second], history,
+      search: '?cmc=-1&colors=WRONG&sort=constructor&dir=up&presenter=bad&fav=true&lang=xx' });
+    expect(shown(p)).toHaveLength(2);
+    expect(p.get('sortKey').value).toBe('none');
+    expect(p.get('sortDir').value).toBe('asc');
+    expect(p.get('filterSummary').children).toHaveLength(0);
+  });
+
+  it('取得中は保存済みの検索結果が空でも案内を出さず、成功後に絞り込みだけを解除できる', async () => {
+    for (const saved of [{}, stored(100)]) {
+      let during;
+      const p = await loadPage({ data: [row], now, saved, search: '?q=島&sort=episode&dir=desc',
+        onFetch: get => { during = [get('clearFilters').hidden, get('stat').textContent, get('grid').children.length]; } });
+      expect(during[0]).toBe(true);
+      expect(during[1] || '').toBe('');
+      expect(during[2]).toBe(12);
+      expect(p.get('clearFilters').hidden).toBe(false);
+      expect(p.get('stat').textContent).toContain('条件に合う');
+      click(p.get('clearFilters'));
+      expect(p.get('clearFilters').hidden).toBe(true);
+      expect(p.get('sortKey').value).toBe('episode');
+      expect(p.get('sortDir').value).toBe('desc');
+      expect(p.get('grid').focused).toBe(true);
+      expect(shown(p)).toHaveLength(1);
+    }
+  });
+
+  it('取得失敗とお気に入り未登録を区別し、取得失敗時に絞り込み解除を案内しない', async () => {
+    const failed = await loadPage({ data: [], search: '?fav=1' });
+    expect(failed.get('clearFilters').hidden).toBe(true);
+    expect(failed.get('updateStatus').textContent).toContain('エラー');
+    const p = await loadPage({ data: [row], search: '?fav=1' });
+    expect(p.get('stat').textContent).toContain('お気に入り');
+    expect(p.get('clearFilters').hidden).toBe(false);
+    click(p.get('clearFilters'));
+    expect(p.get('stat').textContent).toBe('1件');
+  });
+
+  it('絞り込んだ件数を分母にして60件ずつ表示する', async () => {
+    const data = [...Array(61).fill(row), second];
+    const p = await loadPage({ data, search: '?q=森' });
+    expect(p.get('stat').textContent).toBe('61件中60件');
+    click(p.get('loadMoreBtn'));
+    expect(p.get('stat').textContent).toBe('61件');
+  });
+
+  it('装飾や遅延アニメーションを使わず、解除操作を文字で示す', async () => {
+    expect(html).not.toMatch(/linear-gradient|fadeInUp|animationDelay|translateY|scale\(|\bbadge\b|[☀🌙🔍🗑★☆]/u);
+    const p = await loadPage({ data: [row] });
+    expect(p.get('resetBtn').textContent).toBe('条件をリセット');
+    expect(p.get('clearFilters').textContent).toBe('絞り込みを解除');
+    expect(p.get('sortColor').textContent).toBe('固有色');
+    expect(p.get('sortCmc').textContent).toBe(p.get('cmcFilter').placeholder);
   });
 });
