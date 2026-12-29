@@ -15,7 +15,7 @@
 
 | 場所 | 確認すること |
 |---|---|
-| [docs/](docs/) | 公開資産。画面は [index.html](docs/index.html)、検索・キャッシュ判定は [card-utils.js](docs/card-utils.js)。インライン JS 変更時は [_headers](docs/_headers) の CSP ハッシュも照合する |
+| [docs/](docs/) | 公開資産。画面は [index.html](docs/index.html)、検索・キャッシュ判定は [card-utils.js](docs/card-utils.js)。インライン JS・CSS 変更時は [_headers](docs/_headers) の CSP ハッシュも照合する |
 | [wrangler.jsonc](wrangler.jsonc) | 正規サイトは Cloudflare Workers Assets。旧 GitHub Pages、GAS、シートは別に反映・検証する |
 | [gas/](gas/) | [公開 GET](gas/app/doGet.js)、[POST・下書き](gas/draft.js)、[保存容量](gas/draft-store.js)、動画取得とカード補完。クラウド Head と公開版は別に確認する |
 | [scripts/otaku-automation/](scripts/otaku-automation/) | [CLI](scripts/otaku-automation/cli.mjs) の候補作成・反映は[更新手順](ops/automation-workflow.md)、値の保全は[復旧手順](ops/runbook.md#復旧手順)を読む |

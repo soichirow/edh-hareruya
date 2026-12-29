@@ -166,5 +166,6 @@ describe('Cloudflare / SEO / 公開設定', () => {
       expect(Number(tag.width)).toBeGreaterThan(0);
       expect(Number(tag.height)).toBeGreaterThan(0);
     }
+    expect(html).toMatch(/@media\s*\(pointer:\s*coarse\)[^{]*\{[\s\S]*?#filterPanel\s*:is\(\.form-control,\s*\.form-select\)\s*\{\s*font-size:\s*1rem;\s*\}/);
   });
 });

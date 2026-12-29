@@ -135,17 +135,23 @@ ID の省略による新規作成、診断目的の即時実行、過去の承�
 
 1. 正規サイトの Worker のデプロイ履歴、旧 URL の GitHub Pages の公開履歴から、不具合を含むコミットと直前の正常版を特定する。手元の HEAD を稼働版と決めつけない。HTML、モジュール、CSP、CDN の版、関連する設定を一緒に比較する。
 2. 復旧差分の作成が承認されたら、既存作業を保全したクリーンな復旧用ブランチで対象の通常コミットに `git revert --no-commit <対象SHA>` を適用する。競合・マージコミット・無関係な変更がある場合は一括で戻さず、対象差分を見直す。履歴を書き換えない。
-3. `git diff --cached --check` と差分を確認し、[ローカル検証](automation-workflow.md#ローカル検証)を通す。特に[サイトのテスト](../tests/site.test.js)と[CSP のテスト](../tests/site-security.test.js)で canonical、資産パス、Bootstrap の SRI 属性、モジュール本文の SHA-256 と `script-src` の一致を確認する。必要なら次のコマンドで改行を含む本文から照合値を出す。
+3. `git diff --cached --check` と差分を確認し、[ローカル検証](automation-workflow.md#ローカル検証)を通す。特に[サイトのテスト](../tests/site.test.js)と[CSP のテスト](../tests/site-security.test.js)で canonical、資産パス、Bootstrap の SRI 属性、インライン JS・CSS 本文の SHA-256 と `script-src`・`style-src` の一致を確認する。必要なら次のコマンドで改行を含む本文から両方の照合値を出す。
 
 ```sh
 node --input-type=module <<'JS'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 const html = readFileSync('docs/index.html', 'utf8')
-const body = html.match(/<script type="module">([\s\S]+?)<\/script>/)[1]
-const hash = 'sha256-' + createHash('sha256').update(body).digest('base64')
-console.log(hash)
-if (!readFileSync('docs/_headers', 'utf8').includes("'" + hash + "'")) process.exitCode = 1
+const headers = readFileSync('docs/_headers', 'utf8')
+for (const [label, pattern] of [
+  ['script-src', /<script type="module">([\s\S]+?)<\/script>/],
+  ['style-src', /<style>([\s\S]+?)<\/style>/],
+]) {
+  const body = html.match(pattern)[1]
+  const hash = 'sha256-' + createHash('sha256').update(body).digest('base64')
+  console.log(label, hash)
+  if (!headers.includes("'" + hash + "'")) process.exitCode = 1
+}
 JS
 ```
 
