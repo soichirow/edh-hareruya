@@ -5,9 +5,9 @@
 - [正規サイト](https://commander-hareruya.so1ro.com/) を Cloudflare Workers Assets で配信します。
 - [旧 GitHub Pages](https://soichirow.github.io/edh-hareruya/) は以前のリンクとの互換用です。正規サイトと公開版が異なる場合があります。
 
-## 公開版と開発版の違い（2026年12月29日 JST）
+## 反映状況（2026年12月29日 JST）
 
-正規サイトには12月28日に画面デザインの変更（deslop-ui、`origin/main` の `f7a34fd`）を公開しました。以下は**開発版の仕様**です。検索対象の拡張、24時間・7日のキャッシュ期限、CSP のハッシュ指定、表示条件の URL 同期、GA4 同意時の検索語対策、GAS・CLI の検証強化は本番未反映です。
+正規サイト（Cloudflare Workers）と旧 GitHub Pages には、画面デザイン改善（deslop-ui）・検索対象の拡張・24時間/7日のキャッシュ期限・CSP ハッシュ指定・表示条件の URL 同期・GA4 同意時の検索語対策を含む最新の `main`（`docs/`）を公開しています。GAS ウェブアプリのクラウド Head と稼働版は別管理のため、変更時は個別に比較・更新します。
 
 ## カードを探す
 

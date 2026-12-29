@@ -1,6 +1,6 @@
 # 公開サイトの運用とデータ契約
 
-2026年12月29日 JST 時点で、正規サイトには12月28日の画面デザイン変更（deslop-ui、`origin/main` の `f7a34fd`）が公開済みです。以下に記す開発版の検索拡張、24時間・7日のキャッシュ期限、CSP ハッシュ、URL 同期、GA4 同意時の検索語対策、GAS・CLI の検証強化は本番未反映です。公開には別途承認が必要です。
+2026年12月29日 JST に、画面（`docs/`）の検索拡張、24時間・7日のキャッシュ期限、CSP ハッシュ、URL 同期、GA4 同意時の検索語対策を `main` と正規サイトへ公開しています。GAS ウェブアプリのクラウド Head と稼働版は別管理のため、操作前に個別に照合します。
 
 ## 公開範囲と責任分界
 
@@ -68,7 +68,7 @@
 ## 公開時の確認
 
 - `README.md` の「ローカル確認」を終えた後に承認された版を配信し、正規・旧 URL ごとにデプロイ対象の SHA と稼働版、応答コード、配信された HTML・JS を記録します。HTTP 200 だけで完了にしません。
-- `wrangler.jsonc` の配信設定、HTML の canonical・共有 URL、[robots.txt](robots.txt) の Sitemap と [sitemap.xml](sitemap.xml) の loc が正規ドメインを指すことを確認します。`docs/_headers` の CSP は `script-src` にインラインモジュール、`style-src` にインライン CSS の SHA-256 ハッシュを指定します。HTML 内の各ブロックと配信時のハッシュ、Bootstrap の JS・CSS の固定 URL と SRI、キャッシュの実効値を照合します。Pages の実ヘッダーも別に確認します。
+- `wrangler.jsonc` の配信設定、HTML の canonical・共有 URL、[robots.txt](robots.txt) の Sitemap と [sitemap.xml](sitemap.xml) の loc が正規ドメインを指すことを確認します。`docs/_headers` の CSP は `script-src` にインラインモジュール、`style-src` にインライン CSS の SHA-256 ハッシュを指定します。HTML 内の各ブロックと配信時のハッシュ、Bootstrap の JS・CSS の固定 URL と SRI、キャッシュの実効値を照合します。Pages の実ヘッダーも別に確認します。なお、正規サイトでは Cloudflare が HTML 末尾へ自動挿入する `/cdn-cgi/challenge-platform/` のインラインスクリプトが nonce なしの厳格な CSP により拒否され、コンソールエラーが出得る既知の事象があります（カード検索画面の動作には影響しないため、`'unsafe-inline'` には戻しません）。
 - GAS 変更時はクラウド Head、デプロイ版、JSON 配列の件数・列・対象値を照合します。API のアクセス記録を伴う確認は承認範囲内で行います。
 - 新しいブラウザー環境でスマホ幅と PC 幅の検索、固有色・無色、CMC の0・小数と両方向の並べ替え、追加表示、画像、動画、言語、お気に入り、URL からの復元を確認します。拡大画面ではお気に入り操作後に矢印キーや前後ボタンで移動し、Esc で閉じられることを確認します。既存の保存データがある場合の更新も確認します。
 - 同意前・拒否時は GA4 タグを読み込まず、同意後に初めて読み込むことを確認します。保存可能な環境では同意状態、お気に入り、言語、テーマ、一覧を localStorage に保持します。GA4 の受信、Search Console、Bing Webmaster Tools の登録状態は未確認です。
