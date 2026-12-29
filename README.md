@@ -24,11 +24,11 @@
 | 対象 | 反映方法 |
 |---|---|
 | 正規サイト | [配信設定](wrangler.jsonc) の Worker `commander-hareruya` に [docs/](docs/) を配信し、対象のデプロイと実際の応答を照合します。[docs/_headers](docs/_headers) の CSP でインラインのモジュールと CSS をそれぞれ `script-src`・`style-src` の SHA-256 ハッシュで許可します |
-| 旧 URL | GitHub Pages の公開元とデプロイ対象のコミットを独立して確認します |
+| 旧 URL | `main` への push で `main/docs` から GitHub Pages へ公開されます。反映状況と配信コミットを確認します |
 | データ API | [Google Apps Script](gas/) のクラウド Head とウェブアプリのデプロイ版を個別に管理します |
 | カード情報 | Google Spreadsheet の「データベース」29列を公開 API が読みます。[更新ツール](scripts/otaku-automation/)で動画候補と Scryfall の照合結果を確認します |
 
-`main` への push だけで各配信先への反映は確認できません。GAS とシートの更新には別の操作が必要です。[公開範囲とデータ契約](docs/site-governance.md)を先に確認してください。
+`main` への push で旧 URL（GitHub Pages、`main/docs`）は更新されますが、正規サイト（Cloudflare Workers）・GAS・シートの反映にはそれぞれ別の操作と確認が必要です。[公開範囲とデータ契約](docs/site-governance.md)を先に確認してください。
 
 ## ローカル確認
 

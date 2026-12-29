@@ -9,7 +9,7 @@
 | 対象 | リポジトリ上の指定 | 反映時に確かめること |
 |---|---|---|
 | [正規サイト](https://commander-hareruya.so1ro.com/) | Cloudflare Workers Assets。Worker `commander-hareruya` が `./docs` を独自ドメインに配信。開発用ドメイン無効、末尾スラッシュ自動処理 | デプロイ経路・対象コミット・稼働版と HTML、JS、`docs/_headers` で設定したヘッダーの実応答 |
-| [旧 GitHub Pages](https://soichirow.github.io/edh-hareruya/) | 旧リンクとの互換用。canonical は正規サイト。Phase 3 の観測では自動転送なし | Pages の公開元、ビルド・デプロイ履歴と配信されたコミット、サブパスでの資産と操作 |
+| [旧 GitHub Pages](https://soichirow.github.io/edh-hareruya/) | 旧リンクとの互換用。`main` ブランチの `/docs` から公開。canonical は正規サイト。Phase 3 の観測では自動転送なし | Pages のビルド・デプロイ履歴と配信されたコミット、サブパスでの資産と操作 |
 | GAS ウェブアプリ | 公開 GET は「データベース」の JSON。下書き・反映・修正は別の POST | ローカル・クラウド Head・デプロイ版を比較し、既存デプロイの反映先と応答を確認 |
 | Spreadsheet | セルを確定するとシートが変わる。公開 API は取得時に表を読み、画面は取得成功時に更新する | 行数、見出し、対象キー、変更列、対象外の値と数式、API と画面の取得時刻 |
 

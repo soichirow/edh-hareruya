@@ -166,6 +166,17 @@ describe('Cloudflare / SEO / 公開設定', () => {
       expect(Number(tag.width)).toBeGreaterThan(0);
       expect(Number(tag.height)).toBeGreaterThan(0);
     }
-    expect(html).toMatch(/@media\s*\(pointer:\s*coarse\)[^{]*\{[\s\S]*?#filterPanel\s*:is\(\.form-control,\s*\.form-select\)\s*\{\s*font-size:\s*1rem;\s*\}/);
+    const css = html.match(/<style>([\s\S]+?)<\/style>/)[1];
+    const coarseIdx = css.indexOf('@media (pointer: coarse)');
+    expect(coarseIdx).toBeGreaterThan(-1);
+    const coarseBlock = css.slice(coarseIdx).match(/^@media\s*\(pointer:\s*coarse\)[^{]*\{((?:[^{}]|\{[^{}]*\})*)\}/)[1];
+    expect(coarseBlock).toMatch(/#filterPanel\s*:is\(\.form-control,\s*\.form-select\)\s*\{\s*font-size:\s*1rem;\s*\}/);
+    const afterCoarse = css.slice(coarseIdx + coarseBlock.length);
+    expect(afterCoarse).not.toMatch(/#filterPanel[^}]*(?:\.form-control|\.form-select)[^{]*\{[^}]*font-size\s*:/);
+    const desktopBlock = css.match(/@media\s*\(min-width:\s*992px\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/)[1];
+    const cols = desktopBlock.match(/\.filter-fields\s*\{\s*grid-template-columns:\s*minmax\([^)]+\)\s+minmax\(([\d.]+)rem,\s*[^)]+\)\s+[\d.]+rem\s+([\d.]+)rem\s+[\d.]+rem;\s*\}/);
+    expect(cols).not.toBeNull();
+    expect(Number(cols[1])).toBeGreaterThanOrEqual(14.25);
+    expect(Number(cols[2])).toBeGreaterThanOrEqual(10);
   });
 });
