@@ -27,6 +27,22 @@ describe('Cloudflare / SEO / 公開設定', () => {
     }
   });
 
+  it('公開する運用文書のリンクは配信対象内の資産だけを参照する', () => {
+    const markdown = read('docs/site-governance.md');
+    const base = new URL('site-governance.md', root);
+    const links = [...markdown.matchAll(/\]\(\s*<?([^\s)>]+)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)/gm)];
+    expect(links.length).toBeGreaterThan(0);
+    for (const [, inline, reference] of links) {
+      const href = inline ?? reference;
+      const url = new URL(href, base);
+      if (url.origin !== base.origin) continue;
+      expect(decodeURIComponent(href)).not.toMatch(/(?:^|\/)\.\.(?:\/|$)/);
+      const path = decodeURIComponent(url.pathname);
+      expect(path).not.toMatch(/\/(?:_headers|_redirects|\.\.?)(?:\/|$)/);
+      expect(existsSync('docs' + path), href).toBe(true);
+    }
+  });
+
   it('wrangler.jsonc が commander-hareruya.so1ro.com を指し docs を配信する', () => {
     const cfg = JSON.parse(read('wrangler.jsonc'));
     expect(cfg.name).toBe('commander-hareruya');

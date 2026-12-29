@@ -10,7 +10,8 @@ const source = moduleText.replace(/import\s*\{([\s\S]*?)\}\s*from\s*'\.\/card-ut
   (_, names) => 'const {' + names.replace(/\s+as\s+/g, ':') + '} = utils;');
 
 class Element {
-  constructor(tag) {
+  constructor(tag, ownerDocument) {
+    this.ownerDocument = ownerDocument;
     this.tag = tag;
     this.events = {};
     this.style = {};
@@ -20,7 +21,7 @@ class Element {
     this.hidden = true;
   }
 
-  get content() { return { cloneNode: () => new Element('template') }; }
+  get content() { return { cloneNode: () => new Element('template', this.ownerDocument) }; }
   get classList() {
     const classes = this.classes ??= new Set();
     return {
@@ -37,7 +38,13 @@ class Element {
     if (item.tag === 'fragment') this.append(...item.children);
     else this.append(item);
   }
-  replaceChildren(...items) { this.children = items; }
+  contains(node) { return this === node || this.children.some(child => child.contains?.(node)); }
+  replaceChildren(...items) {
+    if (this.children.some(child => child.contains?.(this.ownerDocument.activeElement))) {
+      this.ownerDocument.activeElement = this.ownerDocument.body;
+    }
+    this.children = items;
+  }
   querySelector(selector) {
     for (const child of this.children) {
       if (child.tag === selector || '.' + child.className === selector) return child;
@@ -47,7 +54,8 @@ class Element {
     return null;
   }
   getClientRects() { return [{}]; }
-  focus() { this.focused = true; }
+  get focused() { return this.ownerDocument?.activeElement === this; }
+  focus() { this.ownerDocument.activeElement = this; }
 }
 
 // Run the shipped module without a browser, a real storage area, or a network connection.
@@ -57,9 +65,12 @@ export async function loadPage({
   history, hash = '', onFetch, onScript, SearchParams = URLSearchParams,
   now = Date.now, retainElements = true, withBootstrap = true,
 } = {}) {
+  const document = new Element('document');
+  document.body = new Element('body', document);
+  document.activeElement = document.body;
   const nodes = new Map();
   const get = key => {
-    if (!nodes.has(key)) nodes.set(key, new Element(key));
+    if (!nodes.has(key)) nodes.set(key, new Element(key, document));
     return nodes.get(key);
   };
   get('footerDisclaimer').firstChild = {};
@@ -68,26 +79,37 @@ export async function loadPage({
   const colors = [...'WUBRGC'].map(value => Object.assign(get('c' + value), { value }));
   const elements = [];
   const counters = { elements: 0, images: 0 };
-  const document = Object.assign(new Element('document'), {
-    documentElement: new Element('html'), head: new Element('head'),
+  Object.assign(document, {
+    documentElement: new Element('html', document), head: new Element('head', document),
     getElementById: id => ids.has(id) ? get(id) : null, querySelector: get,
     querySelectorAll: selector => selector.startsWith('#colorBox')
       ? colors.filter(el => !selector.endsWith(':checked') || el.checked) : [],
-    createDocumentFragment: () => new Element('fragment'),
+    createDocumentFragment: () => new Element('fragment', document),
     createElement: tag => {
       if (tag === 'script') onScript?.(context.location.search);
-      const node = new Element(tag);
+      const node = new Element(tag, document);
       if (retainElements) elements.push(node);
       counters.elements++;
       if (tag === 'img') counters.images++;
       return node;
     },
   });
+  const modal = get('cardModal');
+  modal.append(get('modalPrev'), get('modalNext'), get('modalClose'), get('modalMeta'));
   class Modal {
-    show() { get('cardModal').classList.add('show'); }
+    constructor(element) {
+      // Bootstrap handles Escape only when the key event reaches the modal.
+      element?.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && element.contains(event.target)) this.hide();
+      });
+    }
+    show() {
+      modal.classList.add('show');
+      modal.focus();
+    }
     hide() {
-      get('cardModal').classList.remove('show');
-      get('cardModal').events['hidden.bs.modal']?.();
+      modal.classList.remove('show');
+      modal.events['hidden.bs.modal']?.();
     }
   }
   const timers = new Map();

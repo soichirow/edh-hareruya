@@ -1,6 +1,7 @@
 const DB_SHEET_NAME = 'データベース';
 const LOG_SHEET_NAME = 'アクセスログ';
 
+// Public JSON for commander-hareruya.so1ro.com (Cloudflare Workers Assets) and legacy GitHub Pages.
 // Never expose an extra column or a raw exception through the anonymous API.
 function doGet(e) {
   try {

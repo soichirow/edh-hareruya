@@ -116,7 +116,7 @@
     [data-bs-theme="dark"] #grid:focus-visible { outline-color: #78b8ff; }
     #filterSummary button::after { content: "×"; }
     .list-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-    @media (max-width: 767.98px) {
+    @media (pointer: coarse), (max-width: 767.98px) {
       #filterPanel :is(.form-control, .form-select) { font-size: 1rem; }
     }
     @media (max-width: 479px) {
@@ -1059,6 +1059,7 @@
       modalImg.src = row[KEY_IMG];
       modalImg.alt = title;
       document.getElementById('modalTitle').textContent = title;
+      const restoreStar = document.activeElement === modalStar?.btn;
       modalMeta.replaceChildren();
 
       const h = document.createElement('div');
@@ -1073,6 +1074,12 @@
       modalMeta.appendChild(cardDetails(row));
 
       if (trigger) cardModal.show();
+      else if (modalEl.classList.contains('show')) {
+        // Bootstrap listens for Escape on the modal. Replacing details or disabling
+        // the button at either end can leave focus on the document body.
+        if (restoreStar) mFav.focus();
+        else if (!modalEl.contains(document.activeElement) || document.activeElement.disabled) modalEl.focus();
+      }
     }
 
     function navigate(step) {

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "EDHオタクカード画像一覧 - GitHub Pages版",
+  "description": "EDHオタクカード画像一覧 - Cloudflare Workers Assets（commander-hareruya.so1ro.com）",
   "scripts": {
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

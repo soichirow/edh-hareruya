@@ -327,6 +327,37 @@ describe('配信モジュールの操作', () => {
     expect(p.get('modalImg').alt).toBe('森');
   });
 
+  it.each(['お気に入り', '詳細リンク', 'modalPrev', 'modalNext'])(
+    'モーダルの%sから移動した後もフォーカスを保ち Esc で閉じる', async control => {
+      const p = await loadPage({ data: [row, second, card] });
+      const opener = images(p)[1];
+      const modal = p.get('cardModal');
+      const meta = p.get('modalMeta');
+      click(opener);
+      const favorite = meta.querySelector('.fav-btn');
+      favorite.focus();
+      favorite.events.click({ detail: 0 });
+      expect(favorite['aria-pressed']).toBe('true');
+
+      if (control === 'modalPrev' || control === 'modalNext') {
+        const button = p.get(control);
+        button.focus();
+        click(button);
+        expect(button.disabled).toBe(true);
+      } else {
+        if (control === '詳細リンク') meta.querySelector('a').focus();
+        p.document.events.keydown({ key: 'ArrowRight', target: p.document.activeElement, preventDefault() {} });
+      }
+      expect(p.get('modalTitle').textContent).toBe(control === 'modalPrev' ? '森' : card['カード名 (日本語)']);
+      const target = p.document.activeElement;
+      expect(modal.contains(target)).toBe(true);
+      expect(target.disabled).not.toBe(true);
+      if (control === 'お気に入り') expect(target).toBe(meta.querySelector('.fav-btn'));
+      modal.events.keydown({ key: 'Escape', target });
+      expect(modal.classList.contains('show')).toBe(false);
+      expect(p.document.activeElement).toBe(opener);
+    });
+
   it('横スワイプだけで前後移動し、縦スクロールやキャンセルを無視する', async () => {
     const p = await loadPage({ data: [row, second] });
     click(images(p)[0]);
