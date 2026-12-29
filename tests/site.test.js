@@ -169,10 +169,12 @@ describe('Cloudflare / SEO / 公開設定', () => {
     const css = html.match(/<style>([\s\S]+?)<\/style>/)[1];
     const coarseIdx = css.indexOf('@media (pointer: coarse)');
     expect(coarseIdx).toBeGreaterThan(-1);
-    const coarseBlock = css.slice(coarseIdx).match(/^@media\s*\(pointer:\s*coarse\)[^{]*\{((?:[^{}]|\{[^{}]*\})*)\}/)[1];
-    expect(coarseBlock).toMatch(/#filterPanel\s*:is\(\.form-control,\s*\.form-select\)\s*\{\s*font-size:\s*1rem;\s*\}/);
-    const afterCoarse = css.slice(coarseIdx + coarseBlock.length);
-    expect(afterCoarse).not.toMatch(/#filterPanel[^}]*(?:\.form-control|\.form-select)[^{]*\{[^}]*font-size\s*:/);
+    const coarseMatch = css.slice(coarseIdx).match(/^@media\s*\(pointer:\s*coarse\)[^{]*\{((?:[^{}]|\{[^{}]*\})*)\}/);
+    expect(coarseMatch).not.toBeNull();
+    const coarseRule = coarseMatch[1].match(/#filterPanel\s*:is\(\.form-control,\s*\.form-select\)\s*\{\s*font-size:\s*1rem;\s*\}/);
+    expect(coarseRule).not.toBeNull();
+    const afterCoarse = coarseMatch[1].slice(coarseRule.index + coarseRule[0].length) + css.slice(coarseIdx + coarseMatch[0].length);
+    expect(afterCoarse).not.toMatch(/(?:\.form-control\b|\.form-select\b|\.filter-fields\b|#q\b|#presenter\b|#cmcFilter\b|#sortKey\b|#sortDir\b)[^{}]*\{[^}]*\bfont(?:-size)?\s*:/);
     const desktopBlock = css.match(/@media\s*\(min-width:\s*992px\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/)[1];
     const cols = desktopBlock.match(/\.filter-fields\s*\{\s*grid-template-columns:\s*minmax\([^)]+\)\s+minmax\(([\d.]+)rem,\s*[^)]+\)\s+[\d.]+rem\s+([\d.]+)rem\s+[\d.]+rem;\s*\}/);
     expect(cols).not.toBeNull();
