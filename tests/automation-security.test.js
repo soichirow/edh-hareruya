@@ -30,7 +30,6 @@ describe('シートとウェブアプリの境界', () => {
       expect(() => gas.newUpdate()).toThrow();
       expect(videos._data).toHaveLength(1);
       UrlFetchApp._addResponse(200, { object: 'list', data: [{ ...printing, printed_text: prefix }] });
-      UrlFetchApp._addResponse(404, {});
       expect(gas.fetchMtgCardDataJa().failed).toBe(1);
       expect(db._data).toEqual(before);
     });

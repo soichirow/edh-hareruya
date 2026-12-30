@@ -39,6 +39,26 @@ function checkPrinting(card) {
   }
 }
 
+function hasUsableImage(card) {
+  const url = image(card);
+  return typeof url === 'string' && url.trim() !== '' &&
+    card.image_status !== 'placeholder' && card.image_status !== 'missing';
+}
+
+function findJapaneseImage(card, otherPrintings) {
+  if (card.lang === 'ja' && hasUsableImage(card)) return card;
+  return otherPrintings.find(candidate => {
+    if (candidate?.object !== 'card' || candidate.lang !== 'ja' || candidate.name !== card.name) return false;
+    try {
+      checkPrinting(candidate);
+    } catch {
+      // A malformed alternate printing must not discard the validated primary card.
+      return false;
+    }
+    return hasUsableImage(candidate);
+  });
+}
+
 export function cardFields(card, inputJa, imageCard) {
   checkPrinting(card);
   return printingFields(card, inputJa, imageCard);
@@ -98,16 +118,15 @@ export function createLookup(fetchFn = fetch, wait = sleep) {
         delay = 500 * 2 ** attempt;
         continue;
       }
-      if (response.status === 404) return null;
+      if (response.status === 404) return [];
       if (response.ok) {
         let result;
         try { result = await response.json(); } catch { throw new Error('Scryfall の JSON が不正です'); }
         if (path === 'search' && Array.isArray(result?.data) &&
             (result.object === undefined || result.object === 'list')) {
-          if (result.data.length === 0) return null;
-          if (result.data[0]?.object === 'card') return result.data[0];
+          if (!result.data.length || result.data[0]?.object === 'card') return result.data;
         }
-        if (path === 'named' && result?.object === 'card') return result;
+        if (path === 'named' && result?.object === 'card') return [result];
         throw new Error('Scryfall の応答形式が不正です');
       }
       if (attempt === 3 || (response.status !== 429 && response.status < 500)) {
@@ -129,7 +148,7 @@ export function createLookup(fetchFn = fetch, wait = sleep) {
       ['日本語あいまい検索', 'named', { fuzzy: ja }],
     ];
     for (const [method, path, params] of attempts) {
-      const card = await request(path, params);
+      const [card, ...otherPrintings] = await request(path, params);
       if (!card) continue;
       if (card.object !== 'card' || typeof card.name !== 'string' || !card.name.trim()) throw new Error('Scryfall のカード名が不明です');
       checkPrinting(card);
@@ -139,26 +158,30 @@ export function createLookup(fetchFn = fetch, wait = sleep) {
           (path === 'search' && jaMatch === null && !(card.lang === 'en' && enMatch !== null))) {
         throw new Error('Scryfall の完全一致検索で入力と異なるカードが返されました');
       }
-      let english;
-      if (card.lang !== 'en') {
+      let imageCard = findJapaneseImage(card, otherPrintings);
+      if (!imageCard && card.lang !== 'en') {
         try {
-          const candidate = await request('named', { exact: card.name });
+          const [candidate] = await request('named', { exact: card.name });
           if (candidate?.lang === 'en' && candidate.name === card.name) {
             checkPrinting(candidate);
-            english = candidate;
+            if (hasUsableImage(candidate)) imageCard = candidate;
           }
         } catch (error) {
           if (error.status === 429) throw error;
           // Keep the verified printing if only the optional image lookup failed.
         }
       }
-      const fields = printingFields(card, ja, english);
+      imageCard ??= card;
+      const fields = printingFields(card, ja, imageCard);
       const warnings = [];
       if (params.fuzzy) warnings.push('あいまい一致を目視確認');
       if (jaMatch === null && (path === 'search' || card.lang !== 'en')) warnings.push('入力和名と不一致');
       if (en && enMatch === null) warnings.push('入力英名と不一致');
       if (Number.isInteger(jaMatch) && Number.isInteger(enMatch) && jaMatch !== enMatch) warnings.push('入力日英名の面が不一致');
-      if (card.lang !== 'en' && !image(english)) warnings.push('英語画像なし');
+      if (!hasUsableImage(imageCard)) warnings.push('有効な画像なし（要確認）');
+      else if (imageCard.lang !== 'ja') {
+        warnings.push(imageCard.lang === 'en' ? '日本語画像なし（英語画像を使用）' : '日本語画像なし（他言語画像を使用）');
+      }
       return { fields, method, warnings };
     }
     throw new Error('Scryfall に該当カードがありません');

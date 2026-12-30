@@ -129,15 +129,16 @@ const row = draftRow(video, card, fields, '2025/01/02 01:00:00');
 const repair = { videoId: id, order: 2, expectedCardName: '沼', fields };
 
 describe('Scryfall 照合', () => {
-  it('日本語の最新印刷と英語画像を組み合わせる', async () => {
+  it('最新の日本語印刷に画像があれば追加検索しない', async () => {
     const ja = { ...swamp, lang: 'ja', printed_name: '沼', printed_type_line: '基本土地', image_uris: { normal: 'ja' } };
-    const fn = vi.fn().mockResolvedValueOnce(response({ data: [ja, {}] })).mockResolvedValueOnce(response(swamp));
+    const fn = vi.fn().mockResolvedValueOnce(response({ data: [ja, {}] }));
     const result = await createLookup(fn, vi.fn())(card);
-    const [[url, options], [second]] = fn.mock.calls;
+    const [[url, options]] = fn.mock.calls;
     expect(Object.fromEntries(new URL(url).searchParams)).toEqual({ q: '!"沼" lang:ja', unique: 'prints', order: 'released', dir: 'desc' });
     expect(options.headers['User-Agent']).toMatch(/Otaku/);
-    expect(new URL(second).searchParams.get('exact')).toBe('Swamp');
-    expect(result.fields).toMatchObject({ カードタイプ: '基本土地', 画像URL: swamp.image_uris.normal, CMC: 0 });
+    expect(fn).toHaveBeenCalledOnce();
+    expect(result.warnings).toEqual([]);
+    expect(result.fields).toMatchObject({ カードタイプ: '基本土地', 画像URL: ja.image_uris.normal, CMC: 0 });
   });
   it.each([1, 2, 3])('検索失敗が%d回のときも順序と和名を維持する', async misses => {
     const fn = vi.fn();
@@ -147,7 +148,8 @@ describe('Scryfall 照合', () => {
     expect(result.fields).toEqual(fields);
     expect(fn.mock.calls.slice(1).map(([url]) => Object.fromEntries(new URL(url).searchParams)))
       .toEqual([{ exact: 'Swamp' }, { fuzzy: 'Swamp' }, { fuzzy: '沼' }].slice(0, misses));
-    expect(result.warnings.length > 0).toBe(misses > 1);
+    const imageWarning = '日本語画像なし（英語画像を使用）';
+    expect(result.warnings).toEqual(misses > 1 ? ['あいまい一致を目視確認', imageWarning] : [imageWarning]);
   });
   it('通信失敗、429、5xxを再試行し、レート制限の待ち時間を守る', async () => {
     const wait = vi.fn();

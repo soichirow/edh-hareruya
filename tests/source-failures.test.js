@@ -10,6 +10,7 @@ const feed = '<feed>' + entry + '</feed>';
 const testApi = 'https://example.org/api';
 const pending = () => dbRow({ 画像URL: '' });
 const list = { object: 'list', data: [printing] };
+const placeholderList = { object: 'list', data: [{ ...printing, image_status: 'placeholder' }] };
 const english = { ...printing, lang: 'en' };
 
 describe('Scryfall の障害', () => {
@@ -24,16 +25,49 @@ describe('Scryfall の障害', () => {
       fetchFn.mockRejectedValueOnce(new Error(testToken));
     }
     service.UrlFetchApp._addResponse(200, list);
-    service.UrlFetchApp._addResponse(200, english);
-    fetchFn.mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(english));
+    fetchFn.mockResolvedValueOnce(response(list));
     const wait = vi.fn();
     expect((await createLookup(fetchFn, wait)(card)).fields.CMC).toBe(0);
-    expect(wait.mock.calls.flat()).toEqual([150, 500, 150]);
+    expect(wait.mock.calls.flat()).toEqual([150, 500]);
     expect(service.gas.fetchMtgCardDataJa().succeeded).toBe(1);
     const urls = service.UrlFetchApp._urls;
-    expect(urls).toHaveLength(3);
+    expect(urls).toHaveLength(2);
     expect(urls[0]).toBe(urls[1]);
-    expect(service.Utilities._sleeps).toEqual([500, 150]);
+    expect(service.Utilities._sleeps).toEqual([500]);
+  });
+
+  it('CLI は日本語の仮画像を検出後、英語画像の照会前にも150ms待つ', async () => {
+    const wait = vi.fn();
+    const fetchFn = vi.fn().mockResolvedValueOnce(response(placeholderList)).mockResolvedValueOnce(response(english));
+    await createLookup(fetchFn, wait)(card);
+    expect(fetchFn.mock.calls[1][0]).toContain('/cards/named?exact=Forest');
+    expect(wait.mock.calls.flat()).toEqual([150, 150]);
+    expect(wait.mock.invocationCallOrder[1]).toBeGreaterThan(fetchFn.mock.invocationCallOrder[0]);
+    expect(wait.mock.invocationCallOrder[1]).toBeLessThan(fetchFn.mock.invocationCallOrder[1]);
+  });
+
+  it.each([503, '通信断'])('英語画像照会の再試行が尽きたらCLIは要確認とし、GASは再取得可能にする（%s）', async status => {
+    const { gas, UrlFetchApp, db } = runtime([pending()]);
+    UrlFetchApp._addResponse(200, placeholderList);
+    const fetchFn = vi.fn().mockResolvedValueOnce(response(placeholderList));
+    if (status === 503) {
+      fetchFn.mockResolvedValue(response({}, status));
+      for (let i = 0; i < 6; i++) UrlFetchApp._addResponse(status, {});
+    } else {
+      fetchFn.mockRejectedValue(new Error(testToken));
+      for (let i = 0; i < 6; i++) UrlFetchApp._addError(testToken);
+    }
+    const found = await createLookup(fetchFn, vi.fn())(card);
+    expect(found.fields.画像URL).toBe(printing.image_uris.normal);
+    expect(found.warnings).toEqual(['有効な画像なし（要確認）']);
+    expect(fetchFn).toHaveBeenCalledTimes(5);
+    expect(gas.fetchMtgCardDataJa()).toMatchObject({ succeeded: 0, failed: 1, aborted: null });
+    expect(UrlFetchApp._urls).toHaveLength(7);
+    expect(db._data[1]).toEqual(pending());
+
+    UrlFetchApp._addResponse(200, list);
+    expect(gas.fetchMtgCardDataJa()).toMatchObject({ succeeded: 1, skipped: 0 });
+    expect(db._data[1][26]).toBe(printing.image_uris.normal);
   });
 
   it('429 で大文字小文字が混在する Retry-After と HTTP 日時を処理する', async () => {
@@ -42,16 +76,15 @@ describe('Scryfall の障害', () => {
     const service = runtime([pending()], { Date: class extends Date { static now() { return now; } } });
     service.UrlFetchApp._addResponse(429, {}, { 'rEtRy-AfTeR': date });
     service.UrlFetchApp._addResponse(200, list);
-    service.UrlFetchApp._addResponse(200, english);
     expect(service.gas.fetchMtgCardDataJa().succeeded).toBe(1);
     expect(service.Utilities._sleeps[0]).toBe(5000);
     const fetchFn = vi.fn().mockResolvedValueOnce({ ...response(null, 429), headers: { get: () => date } })
-      .mockResolvedValueOnce(response(list)).mockResolvedValueOnce(response(english));
+      .mockResolvedValueOnce(response(list));
     const wait = vi.fn();
     const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
     try {
       await createLookup(fetchFn, wait)(card);
-      expect(wait.mock.calls.flat()).toEqual([150, 5000, 150]);
+      expect(wait.mock.calls.flat()).toEqual([150, 5000]);
     } finally {
       spy.mockRestore();
     }
@@ -71,13 +104,13 @@ describe('Scryfall の障害', () => {
   it.each(['待機指示', '回数上限'])('画像取得時の 429 でも全体を止める（%s）', async kind => {
     const { gas, UrlFetchApp, db } = runtime([pending(), pending()]);
     const headers = kind === '待機指示' ? { 'Retry-After': '300' } : {};
-    UrlFetchApp._addResponse(200, list);
+    UrlFetchApp._addResponse(200, placeholderList);
     for (let i = 0; i < 6; i++) UrlFetchApp._addResponse(429, {}, headers);
     expect(gas.fetchMtgCardDataJa()).toMatchObject({ failed: 1, aborted: 'rate-limited' });
     expect(UrlFetchApp._urls).toHaveLength(kind === '待機指示' ? 2 : 7);
     expect(db._data.slice(1)).toEqual([pending(), pending()]);
     const fetchFn = vi.fn(async () => ({ ...response({}, 429), headers: { get: () => headers['Retry-After'] } }))
-      .mockResolvedValueOnce(response(list));
+      .mockResolvedValueOnce(response(placeholderList));
     await expect(createLookup(fetchFn, vi.fn())(card)).rejects.toThrow('Scryfall');
     expect(fetchFn).toHaveBeenCalledTimes(kind === '待機指示' ? 2 : 5);
   });
@@ -106,12 +139,13 @@ describe('Scryfall の障害', () => {
     expect(db._data[1]).toEqual(pending());
   });
 
-  it('別の英語カードの画像を検出したら元の印刷の画像を残す', () => {
+  it('英語画像が別カードなら日本語の仮画像も書き込まない', () => {
     const { gas, UrlFetchApp, db } = runtime([pending()]);
-    UrlFetchApp._addResponse(200, list);
+    UrlFetchApp._addResponse(200, placeholderList);
     UrlFetchApp._addResponse(200, { ...english, name: 'Swamp', image_uris: { normal: 'https://example.org/other' } });
-    expect(gas.fetchMtgCardDataJa().succeeded).toBe(1);
-    expect(db._data[1][26]).toBe(printing.image_uris.normal);
+    expect(gas.fetchMtgCardDataJa()).toMatchObject({ succeeded: 0, failed: 1 });
+    expect(UrlFetchApp._urls).toHaveLength(2);
+    expect(db._data[1]).toEqual(pending());
   });
 
   it.each(['本文切断', '配列', 'null', 'データ欠落', 'カード型不正'])('不正な応答で補完値を消さない（%s）', async kind => {
@@ -130,7 +164,7 @@ describe('Scryfall の障害', () => {
     const rows = Array.from({ length: 7 }, (_, i) => dbRow({ 紹介順: i + 1, 画像URL: '' }));
     const { gas, UrlFetchApp, db } = runtime(rows);
     for (let i = 0; i < 2; i++) UrlFetchApp._addResponse(400, {});
-    UrlFetchApp._addResponse(200, list);
+    UrlFetchApp._addResponse(200, placeholderList);
     UrlFetchApp._addResponse(200, english);
     for (let i = 0; i < 3; i++) UrlFetchApp._addResponse(400, {});
     expect(gas.fetchMtgCardDataJa()).toMatchObject({
@@ -154,10 +188,10 @@ describe('Scryfall の障害', () => {
       return fetch(...args);
     };
     if (kind === '待機直前') UrlFetchApp._addResponse(429, {}, { 'Retry-After': '5' });
-    UrlFetchApp._addResponse(200, list);
+    UrlFetchApp._addResponse(200, placeholderList);
     UrlFetchApp._addResponse(200, english);
     if (kind === 'ロック取得直後') LockService.getScriptLock().waitLock = () => { time = 300000; };
-    expect(gas.fetchMtgCardDataJa()).toMatchObject({ aborted: 'time-budget', succeeded: 0 });
+    expect(gas.fetchMtgCardDataJa()).toMatchObject({ aborted: 'time-budget', succeeded: 0, failed: 0 });
     expect(UrlFetchApp._urls).toHaveLength(kind === 'ロック取得直後' ? 2 : 1);
     // Only the lock case can afford the second request and its preceding wait.
     expect(Utilities._sleeps).toEqual(kind === 'ロック取得直後' ? [150] : []);

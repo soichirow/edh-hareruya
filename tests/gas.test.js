@@ -14,7 +14,7 @@ import {
   convertISO8601ToTime,
   getJoined,
   getImageNormal,
-  findImageCardPreferEn,
+  findImageCardPreferJa,
   isOtakuCardVideo,
   extractVideoData,
   createUpdateLatestVideos,
@@ -123,12 +123,13 @@ describe('getImageNormal', () => {
 // ========================================
 // fetchJsonWithRetry_（モック付き）
 // ========================================
-describe('findImageCardPreferEn', () => {
-  it('uses an English card image when the matched metadata card is Japanese', () => {
+describe('findImageCardPreferJa', () => {
+  it('日本語版が仮画像のときだけ英語画像を完全一致で検索する', () => {
     const jaCard = {
       object: 'card',
       lang: 'ja',
       name: 'Sol Ring',
+      image_status: 'placeholder',
       image_uris: { normal: 'https://img.scryfall.com/ja.jpg' },
     };
     const fetchedUrls = [];
@@ -141,23 +142,33 @@ describe('findImageCardPreferEn', () => {
       };
     };
 
-    const imageCard = findImageCardPreferEn(jaCard, {}, fetchJson);
+    const imageCard = findImageCardPreferJa(jaCard, {}, fetchJson);
 
     expect(imageCard.lang).toBe('en');
     expect(getImageNormal(imageCard)).toBe('https://img.scryfall.com/en.jpg');
-    expect(fetchedUrls[0]).toBe('https://api.scryfall.com/cards/named?exact=Sol%20Ring');
+    expect(fetchedUrls).toEqual(['https://api.scryfall.com/cards/named?exact=Sol%20Ring']);
   });
 
-  it('falls back to the original card when no English image is available', () => {
+  it('英語画像の照会で404以外のエラーを呼び出し元に返す', () => {
+    const card = { lang: 'ja', name: 'Sol Ring', image_status: 'placeholder' };
+    const failure = Object.assign(new Error('unavailable'), { status: 503 });
+    expect(() => findImageCardPreferJa(card, {}, () => { throw failure; })).toThrow(failure);
+    const notFound = Object.assign(new Error('not found'), { status: 404 });
+    expect(findImageCardPreferJa(card, {}, () => { throw notFound; })).toBe(card);
+  });
+
+  it('日本語画像が有効ならそのまま返し通信しない', () => {
     const jaCard = {
       object: 'card',
       lang: 'ja',
       name: 'Sol Ring',
       image_uris: { normal: 'https://img.scryfall.com/ja.jpg' },
     };
-    const fetchJson = () => ({ object: 'card', lang: 'en' });
+    const fetchedUrls = [];
+    const fetchJson = url => fetchedUrls.push(url);
 
-    expect(findImageCardPreferEn(jaCard, {}, fetchJson)).toBe(jaCard);
+    expect(findImageCardPreferJa(jaCard, {}, fetchJson)).toBe(jaCard);
+    expect(fetchedUrls).toEqual([]);
   });
 });
 

@@ -16,10 +16,10 @@ function load(file, globals = {}) {
 export const getJoined = (...args) => load('scryfall.js').getJoined(...args);
 export const getImageNormal = (...args) => load('scryfall.js').getImageNormal(...args);
 
-export function findImageCardPreferEn(card, fetchOptions, fetchJson) {
+export function findImageCardPreferJa(card, fetchOptions, fetchJson, otherPrintings) {
   const context = load('scryfall.js');
   context.fetchJsonWithRetry_ = fetchJson;
-  return context.findImageCardPreferEn(card, fetchOptions);
+  return context.findImageCardPreferJa(card, fetchOptions, otherPrintings);
 }
 
 export const convertISO8601ToTime = (...args) => load('youtube.js').convertISO8601ToTime(...args);

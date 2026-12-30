@@ -153,23 +153,22 @@ describe('createFetchMtgCardDataJa', () => {
       makeDbRow('Sol Ring'),
       makeDbRow('Mana Crypt'),
     ]);
-    // カードごとに (1) cards/search lang:ja (2) cards/named?exact の2フェッチ
     UrlFetchApp._addResponse(200, jaSearchResponse());
-    UrlFetchApp._addResponse(200, enExactResponse());
     UrlFetchApp._addResponse(200, jaSearchResponse('魔力の墓所', { name: 'Mana Crypt', cmc: 0 }));
-    UrlFetchApp._addResponse(200, enExactResponse('Mana Crypt'));
 
     const run = gasAdapter.createFetchMtgCardDataJa(deps);
     const summary = run();
 
     expect(summary).toMatchObject({ processed: 2, succeeded: 2, failed: 0, aborted: null });
 
+    expect(UrlFetchApp._urls).toHaveLength(2);
+    expect(UrlFetchApp._urls.every(url => url.includes('/cards/search?'))).toBe(true);
     // 両行のR..AC列(18..29列, 0-indexed 17..28)が埋まる
     for (const rowIdx of [1, 2]) {
       const row = dbSheet._data[rowIdx];
       expect(row[17]).toBe(rowIdx === 1 ? '太陽の指輪' : '魔力の墓所'); // R: カード名(日本語)
       expect(row[18]).toBe(rowIdx === 1 ? 'Sol Ring' : 'Mana Crypt'); // S: カード名(英語)
-      expect(row[26]).toBe('https://x/en.jpg');  // AA: 画像URL（英語版優先）
+      expect(row[26]).toBe('https://x/ja.jpg');  // AA: 画像URL（日本語版優先）
       expect(row[27]).toBe('https://scryfall.com/x'); // AB: Scryfall
       expect(row[28]).toBe(rowIdx === 1 ? 1 : 0); // AC: CMC
     }
@@ -195,9 +194,8 @@ describe('createFetchMtgCardDataJa', () => {
     row[col] = '';
     const { UrlFetchApp, deps } = setup([row]);
     UrlFetchApp._addResponse(200, jaSearchResponse());
-    UrlFetchApp._addResponse(200, enExactResponse());
     expect(gasAdapter.createFetchMtgCardDataJa(deps)().succeeded).toBe(1);
-    expect(row[26]).toBe('https://x/en.jpg');
+    expect(row[26]).toBe('https://x/ja.jpg');
     expect(row[28]).toBe(1);
   });
 
@@ -250,7 +248,6 @@ describe('createFetchMtgCardDataJa', () => {
     const { deps, UrlFetchApp, SpreadsheetApp } = setup(rows);
     for (let i = 0; i < 2; i++) {
       UrlFetchApp._addResponse(200, jaSearchResponse());
-      UrlFetchApp._addResponse(200, enExactResponse());
     }
     const events = [];
     deps.LockService = { getScriptLock: () => ({
@@ -259,7 +256,7 @@ describe('createFetchMtgCardDataJa', () => {
     }) };
     SpreadsheetApp.flush = () => events.push(rows.filter(row => row[26]).length);
     expect(gasAdapter.createFetchMtgCardDataJa(deps)().succeeded).toBe(2);
-    expect(events).toEqual([2, 1, 'release', 4, 2, 'release']);
+    expect(events).toEqual([1, 1, 'release', 2, 2, 'release']);
   });
 
   it('通信障害では古い英語名を採用しない', () => {
@@ -282,7 +279,6 @@ describe('createFetchMtgCardDataJa', () => {
       color_identity: ['B'],
       cmc: 8,
     }));
-    UrlFetchApp._addResponse(200, enExactResponse());
 
     const summary = gasAdapter.createFetchMtgCardDataJa(deps)();
 
@@ -303,7 +299,6 @@ describe('createFetchMtgCardDataJa', () => {
       return response;
     };
     UrlFetchApp._addResponse(200, jaSearchResponse());
-    UrlFetchApp._addResponse(200, enExactResponse());
 
     const summary = gasAdapter.createFetchMtgCardDataJa(deps)();
 
@@ -343,7 +338,6 @@ describe('createFetchMtgCardDataJa', () => {
       { now }
     );
     UrlFetchApp._addResponse(200, jaSearchResponse());
-    UrlFetchApp._addResponse(200, enExactResponse());
 
     const run = gasAdapter.createFetchMtgCardDataJa(deps);
     const summary = run();

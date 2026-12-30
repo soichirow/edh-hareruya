@@ -229,7 +229,6 @@ describe('取得中の編集と書き込みの失敗', () => {
     const source = dbRow({ 画像URL: '' });
     const { gas, db, LockService, UrlFetchApp } = runtime([source]);
     UrlFetchApp._addResponse(200, { object: 'list', data: [printing] });
-    UrlFetchApp._addResponse(404, {});
     const expected = [...source];
     expected[col] = col === 1 ? secondId : '手変更';
     LockService.getScriptLock().waitLock = () => { db._data[1][col] = expected[col]; };
@@ -243,10 +242,9 @@ describe('取得中の編集と書き込みの失敗', () => {
       dbRow({ 画像URL: '' }), dbRow({ 紹介順: 2, 画像URL: '' }),
     ]);
     UrlFetchApp._addResponse(200, { object: 'list', data: [printing] });
-    UrlFetchApp._addResponse(404, {});
     SpreadsheetApp.flush = () => { throw new Error(testToken); };
     expect(gas.fetchMtgCardDataJa()).toMatchObject({ aborted: 'write-unknown', processed: 1 });
-    expect(UrlFetchApp._urls).toHaveLength(2);
+    expect(UrlFetchApp._urls).toHaveLength(1);
     expect(db._data[2][26]).toBe('');
     expect(LockService.calls).toEqual([15000, 'release']);
   });

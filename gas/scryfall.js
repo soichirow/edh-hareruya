@@ -74,17 +74,19 @@ function fetchMtgCardDataJa() {
     let writeStarted = false;
     try {
       const englishHint = !currentJa || matchesCardName_(currentJa, cardNameRaw) ? currentEn : '';
-      let card;
+      let printings;
       let usedHint = false;
       try {
-        card = findCardPreferJa(cardNameRaw, fetchOptions);
+        printings = findCardPreferJa(cardNameRaw, fetchOptions);
       } catch (error) {
         if (!englishHint || error.status !== 404) throw error;
-        card = findCardPreferEnOrExact_(englishHint, fetchOptions);
+        printings = [findCardPreferEnOrExact_(englishHint, fetchOptions)];
         usedHint = true;
       }
+      const [card, ...otherPrintings] = printings;
       checkPrinting_(card, usedHint ? englishHint : cardNameRaw);
-      const imageCard = usedHint ? card : findImageCardPreferEn(card, fetchOptions);
+      const imageCard = usedHint ? card : findImageCardPreferJa(card, fetchOptions, otherPrintings);
+      if (!hasUsableImage_(imageCard)) throw new Error('invalid_image');
       const faces = card.card_faces ?? [];
       const nameJa = usedHint ? cardNameRaw : faces.length && faces.every(face => face.printed_name)
         ? getJoined(card, 'printed_name', 'printed_name') : card.printed_name || '';
@@ -99,7 +101,7 @@ function fetchMtgCardDataJa() {
 
       const colors = (card.colors ?? [...new Set(faces.flatMap(face => face.colors ?? []))]).join(',');
       const colorIdentity = (card.color_identity ?? [...new Set(faces.flatMap(face => face.color_identity ?? []))]).join(',');
-      const imageUri = getImageNormal(imageCard) || getImageNormal(card);
+      const imageUri = getImageNormal(imageCard);
       const scryfallUri = card.scryfall_uri || '';
       const cmc = (card.cmc !== null && card.cmc !== undefined) ? card.cmc : '';
 
@@ -176,10 +178,10 @@ function fetchMtgCardDataJa() {
 }
 
 /**
- * 日本語印刷を優先して1枚取得。なければ曖昧検索でフォールバック
+ * 日本語印刷を新しい順に取得。先頭をカード情報に使い、他の印刷は画像だけを参照する。
  * @param {string} cardName - カード名
  * @param {Object} fetchOptions - UrlFetchAppのオプション
- * @return {Object} Scryfallカードオブジェクト
+ * @return {Object[]} 日本語印刷の一覧、または曖昧検索で取得した1枚の配列
  */
 function findCardPreferJa(cardName, fetchOptions) {
   const escaped = cardName.replace(/"/g, '\\"');
@@ -197,14 +199,14 @@ function findCardPreferJa(cardName, fetchOptions) {
     if (ja?.object !== 'list' || !Array.isArray(ja.data)) throw new Error('invalid_list');
     if (ja.data.length) {
       if (ja.data[0]?.object !== 'card') throw new Error('invalid_card');
-      return ja.data[0];
+      return ja.data;
     }
   }
 
   const urlFuzzy = 'https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(cardName);
   const fuzzy = fetchJsonWithRetry_(urlFuzzy, fetchOptions);
 
-  if (fuzzy && fuzzy.object === 'card') return fuzzy;
+  if (fuzzy && fuzzy.object === 'card') return [fuzzy];
 
   throw new Error('invalid_card');
 }
@@ -230,6 +232,7 @@ function matchesCardName_(name, requestedName) {
 function checkPrinting_(card, requestedName) {
   const faces = card.card_faces ?? [];
   const invalid = () => { throw new Error('Scryfall のカード項目が不正です'); };
+  if (card.cmc !== undefined && (!Number.isFinite(card.cmc) || card.cmc < 0)) invalid();
   if (!Array.isArray(faces)) invalid();
   for (const face of [card, ...faces]) {
     if (!face || typeof face !== 'object' || Array.isArray(face)) invalid();
@@ -332,16 +335,33 @@ function getImageNormal(card) {
   return card.card_faces.find(face => face?.image_uris?.normal)?.image_uris.normal || '';
 }
 
-function findImageCardPreferEn(card, fetchOptions) {
-  const name = (card && card.name ? card.name : '').toString().trim();
-  if (name) {
+function hasUsableImage_(card) {
+  const url = getImageNormal(card);
+  return typeof url === 'string' && url.trim() !== '' &&
+    card.image_status !== 'placeholder' && card.image_status !== 'missing';
+}
+
+function findImageCardPreferJa(card, fetchOptions, otherPrintings = []) {
+  if (card.lang === 'ja' && hasUsableImage_(card)) return card;
+  for (const candidate of otherPrintings) {
+    if (candidate?.object !== 'card' || candidate.lang !== 'ja' || candidate.name !== card.name) continue;
     try {
-      const en = findCardPreferEnOrExact_(name, fetchOptions);
-      if (en.lang === 'en' && en.name === name && typeof getImageNormal(en) === 'string' && getImageNormal(en)) return en;
-    } catch (e) {
-      if (e?.code === 'time-budget' || e?.status === 429) throw e;
-      console.error('英語画像の取得に失敗しました');
+      checkPrinting_(candidate, card.name);
+    } catch {
+      // Skip malformed alternates without discarding the validated primary card.
+      continue;
     }
+    if (hasUsableImage_(candidate)) return candidate;
   }
-  return card || {};
+  if (card.lang === 'en') return card;
+  try {
+    const en = findCardPreferEnOrExact_(card.name, fetchOptions);
+    if (en.lang === 'en' && en.name === card.name) {
+      checkPrinting_(en, card.name);
+      if (hasUsableImage_(en)) return en;
+    }
+  } catch (e) {
+    if (e?.status !== 404) throw e;
+  }
+  return card;
 }

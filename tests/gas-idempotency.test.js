@@ -304,13 +304,12 @@ describe('動画・カード取得の再実行', () => {
   it('カード取得の先行処理が反映したデータを上書きせず、次回は API 取得も不要', () => {
     const { gas, db, UrlFetchApp, LockService } = runtime([dbRow({ 画像URL: '' })]);
     UrlFetchApp._addResponse(200, { object: 'list', data: [printing] });
-    UrlFetchApp._addResponse(404, {});
     LockService.getScriptLock().waitLock = () => { db._data[1][26] = 'https://cards.scryfall.io/prior.jpg'; };
     const calls = writes(db);
     expect(gas.fetchMtgCardDataJa().aborted).toBe('source-rows-changed');
     expect(gas.fetchMtgCardDataJa().skipped).toBe(1);
     expect(calls).toEqual([]);
-    expect(UrlFetchApp._urls).toHaveLength(2);
+    expect(UrlFetchApp._urls).toHaveLength(1);
     expect(db._data[1][26]).toContain('prior.jpg');
   });
 
@@ -319,7 +318,6 @@ describe('動画・カード取得の再実行', () => {
     const calls = writes(db);
     const add = () => {
       UrlFetchApp._addResponse(200, { object: 'list', data: [printing] });
-      UrlFetchApp._addResponse(404, {});
     };
     add();
     UrlFetchApp._addResponse(400, {});
@@ -328,6 +326,6 @@ describe('動画・カード取得の再実行', () => {
     expect(gas.fetchMtgCardDataJa()).toMatchObject({ succeeded: 1, skipped: 1 });
     expect(gas.fetchMtgCardDataJa()).toMatchObject({ processed: 0, skipped: 2 });
     expect(calls).toEqual([['setValues', 2, 18, 1, 12], ['setValues', 3, 18, 1, 12]]);
-    expect(UrlFetchApp._urls).toHaveLength(5);
+    expect(UrlFetchApp._urls).toHaveLength(3);
   });
 });
